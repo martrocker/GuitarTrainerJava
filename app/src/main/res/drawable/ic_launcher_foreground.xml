@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Amp cabinet outer frame with gold piping -->
+    <path
+        android:fillColor="#1A1816"
+        android:strokeColor="#D4AF37"
+        android:strokeWidth="2.8"
+        android:pathData="M24,26 L84,26 Q88,26 88,30 L88,78 Q88,82 84,82 L24,82 Q20,82 20,78 L20,30 Q20,26 24,26 Z" />
+    <!-- Brushed gold Plexi top faceplate -->
+    <path
+        android:fillColor="#D4AF37"
+        android:pathData="M23,29 L85,29 L85,43 L23,43 Z" />
+    <!-- Three classic black amp knobs on faceplate -->
+    <path
+        android:fillColor="#131314"
+        android:pathData="M34,36 m-3.5,0 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0" />
+    <path
+        android:fillColor="#131314"
+        android:pathData="M48,36 m-3.5,0 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0" />
+    <path
+        android:fillColor="#131314"
+        android:pathData="M62,36 m-3.5,0 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0" />
+    <!-- Red pilot jewel lamp -->
+    <path
+        android:fillColor="#E82929"
+        android:pathData="M76,36 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0" />
+    <!-- Speaker grille lines -->
+    <path
+        android:strokeColor="#3B3325"
+        android:strokeWidth="1.6"
+        android:pathData="M26,52 L82,52 M26,60 L82,60 M26,68 L82,68 M26,75 L82,75" />
+    <!-- Vintage cream pick emblem on grille -->
+    <path
+        android:fillColor="#F2EBD9"
+        android:pathData="M54,49 C61,49 66,52 66,59 C66,67 58,74 54,77 C50,74 42,67 42,59 C42,52 47,49 54,49 Z" />
+    <path
+        android:fillColor="#D4AF37"
+        android:pathData="M54,60 m-3.2,0 a3.2,3.2 0 1,0 6.4,0 a3.2,3.2 0 1,0 -6.4,0" />
+</vector>
