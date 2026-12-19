@@ -2,15 +2,20 @@
 
 Aplicación Android escrita completamente en **Java nativo** (sin WebView ni HTML), configurada para **Android 16 (API 36)** (`compileSdk = 36`, `targetSdk = 36`, `minSdk = 26`).
 
-## Novedades y funcionalidades
+## Funcionalidades principales
 - **Diseño estilo amplificador Marshall:** fondo con textura procedural de **Tolex negro**, cabina del mástil con **rejilla basketweave** y ribete dorado, **placa frontal dorada cepillada tipo Plexi** para el BPM, perillas negras/doradas y **luz piloto roja** de pulso.
-- **Sonido de escala/arpegio en todas las secciones:** botón siempre visible (`Sonar escala: sí/no` / `Sonar arpegio: sí/no`), activo por defecto al pulsar **Practicar** en Escalas, Arpegios y Progresiones.
-- **Práctica de octava a octava (3 cuerdas):** selector **Rango de escala** para alternar entre `6 cuerdas (completo)` y `Octava a octava (3 cuerdas)` (6ª–4ª, 5ª–3ª, 4ª–2ª, 3ª–1ª) con recuadro visual ajustado a las 3 cuerdas activas.
-- **Modos separados en progresiones:**
-  - `Modos: misma figura`: mantiene el mismo bloque del mástil para todos los acordes mientras cambia la tónica resaltada y el nombre del modo.
-  - `Modos: varias posiciones (tónica)`: mueve la figura en el mástil para cada acorde empezando en su tónica.
-  - Además puedes tocar cualquier acorde de la tira superior antes de practicar para previsualizar su figura.
-- **Motor de audio Karplus-Strong (`AudioTrack`) + Detección de tono YIN (`AudioRecord`) + Historial diario (`SharedPreferences`).**
+- **Pensado para principiantes y contra la procrastinación:**
+  - **Botón `▶ Retomar (2 min)`:** empieza en 1 toque donde lo dejaste la última vez (`SharedPreferences`).
+  - **Selector `Nivel: Fácil / Pro`:** en modo Fácil muestra solo escalas esenciales, arranca con **Octava a octava (3 cuerdas)** a 60 BPM y oculta opciones avanzadas.
+  - **Modo `Espera mi nota` (sin metrónomo):** avanza nota por nota cuando tocas el tono correcto (con tolerancia de octava, botón `Saltar` y opción de tocar la nota en pantalla).
+  - **Mástil con `Zoom` y nombres de cuerdas (`6E–1e`):** notas y dedos mucho más grandes en vertical, y **suena cada nota al tocar el mástil**.
+  - **Diálogo inteligente al pulsar `Practicar`:** evita el bloqueo silencioso entre sonido guía y audífonos permitiéndote elegir en 1 toque (*Llevo audífonos*, *Altavoz solo guía* o *Sin guía*).
+  - **Afinador integrado de 1 toque:** precisión de sub-semitono (interpolación parabólica en YIN, lectura en Hz y cents) + cuerdas de referencia reproducibles.
+  - **Récords de BPM limpio y sugerencia suave (+3 BPM):** tras 2 rondas limpias (≥ 85%) sugiere subir +3 BPM sin forzarlo.
+  - **Meta diaria de 2 niveles:** `2 min` salvan la racha (badge dorado) y `5 / 10 / 15 min` (ajustable) completan la meta ideal (badge verde).
+- **Sonido de escala/arpegio en todas las secciones** (`Sonar escala` / `Sonar arpegio`).
+- **Práctica de octava a octava (3 cuerdas)** con recuadro ajustado a las 3 cuerdas activas.
+- **Modos separados en progresiones:** `Modos: misma figura` vs `Modos: varias posiciones (tónica)` con vista previa al tocar cada acorde.
 
 ## Compilar el APK en GitHub Actions
-Sube los archivos actualizados de `GuitarTrainerJava` a tu repositorio en GitHub (incluyendo `MarshallTheme.java` y los cambios en `MusicTheory.java`, `FretboardView.java`, `MainActivity.java` y `res/`). GitHub Actions generará el nuevo **`GuitarTrainerJava-APK`** automáticamente.
+Sube la carpeta `app` actualizada de `GuitarTrainerJava` a tu repositorio en GitHub. La acción **`Build Native Android APK (Java)`** compilará automáticamente el nuevo **`GuitarTrainerJava-APK`**.

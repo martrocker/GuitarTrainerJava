@@ -7,19 +7,36 @@ import android.media.MediaRecorder;
 import android.os.Process;
 
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Pure-Java real-time microphone pitch detector using AudioRecord + YIN algorithm.
+ * Pure-Java real-time microphone pitch detector using AudioRecord + YIN algorithm
+ * with parabolic interpolation for sub-semitone tuner accuracy.
  */
 public final class PitchDetector {
+
+    public static final class PitchResult {
+        public static final PitchResult NONE = new PitchResult(-1, 0f, 0f, false);
+
+        public final int midi;
+        public final float freq;
+        public final float cents;
+        public final boolean valid;
+
+        public PitchResult(int midi, float freq, float cents, boolean valid) {
+            this.midi = midi;
+            this.freq = freq;
+            this.cents = cents;
+            this.valid = valid;
+        }
+    }
 
     private static final int SAMPLE_RATE = 44100;
     private static final int WIN = 4096;
     private static final int HALF = 2048;
 
     private final AtomicBoolean running = new AtomicBoolean(false);
-    private final AtomicInteger latestMidi = new AtomicInteger(-1);
+    private final AtomicReference<PitchResult> latestResult = new AtomicReference<>(PitchResult.NONE);
 
     private AudioRecord recorder;
     private Thread thread;
@@ -71,7 +88,7 @@ public final class PitchDetector {
         }
 
         recorder = rec;
-        latestMidi.set(-1);
+        latestResult.set(PitchResult.NONE);
         running.set(true);
         thread = new Thread(this::captureLoop, "GuitarPitchYIN");
         thread.start();
@@ -96,7 +113,7 @@ public final class PitchDetector {
             recorder.release();
             recorder = null;
         }
-        latestMidi.set(-1);
+        latestResult.set(PitchResult.NONE);
     }
 
     public boolean isRunning() {
@@ -104,7 +121,11 @@ public final class PitchDetector {
     }
 
     public int getLatestMidi() {
-        return latestMidi.get();
+        return latestResult.get().midi;
+    }
+
+    public PitchResult getLatestPitch() {
+        return latestResult.get();
     }
 
     private void captureLoop() {
@@ -139,16 +160,16 @@ public final class PitchDetector {
             System.arraycopy(ring, ringPos, frame, 0, tail);
             System.arraycopy(ring, 0, frame, tail, ringPos);
 
-            latestMidi.set(detectYin(frame, diff, tmin, tmax));
+            latestResult.set(detectYin(frame, diff, tmin, tmax));
         }
     }
 
-    private static int detectYin(float[] buf, float[] d, int tmin, int tmax) {
+    private static PitchResult detectYin(float[] buf, float[] d, int tmin, int tmax) {
         double r = 0;
         for (int i = 0; i < WIN; i++) {
             r += buf[i] * buf[i];
         }
-        if (Math.sqrt(r / WIN) < 0.008) return -1;
+        if (Math.sqrt(r / WIN) < 0.008) return PitchResult.NONE;
 
         for (int tau = 1; tau <= tmax; tau++) {
             float sum = 0f;
@@ -170,10 +191,24 @@ public final class PitchDetector {
                 while (tau + 1 < tmax && d[tau + 1] < d[tau]) {
                     tau++;
                 }
-                double freq = SAMPLE_RATE / (double) tau;
-                return (int) Math.round(69.0 + 12.0 * (Math.log(freq / 440.0) / Math.log(2.0)));
+                // Parabolic interpolation for smooth sub-semitone tuner accuracy
+                float betterTau = tau;
+                if (tau > 1 && tau + 1 < tmax) {
+                    float s0 = d[tau - 1];
+                    float s1 = d[tau];
+                    float s2 = d[tau + 1];
+                    float denom = 2f * (2f * s1 - s2 - s0);
+                    if (Math.abs(denom) > 1e-6f) {
+                        betterTau = tau + (s2 - s0) / denom;
+                    }
+                }
+                double freq = SAMPLE_RATE / (double) betterTau;
+                double exactMidi = 69.0 + 12.0 * (Math.log(freq / 440.0) / Math.log(2.0));
+                int midi = (int) Math.round(exactMidi);
+                float cents = (float) ((exactMidi - midi) * 100.0);
+                return new PitchResult(midi, (float) freq, cents, true);
             }
         }
-        return -1;
+        return PitchResult.NONE;
     }
 }

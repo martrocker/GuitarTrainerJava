@@ -20,9 +20,11 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Custom native Canvas view rendering the interactive 21-fret guitar neck
- * in a vintage Marshall / rosewood-and-gold aesthetic, supporting both
- * 6-string patterns and 3-string octave-to-octave shapes.
+ * Custom native Canvas view rendering the interactive guitar neck in a vintage
+ * Marshall / rosewood-and-gold aesthetic, with:
+ * - String labels (6E–1e) on the left gutter
+ * - Full 21-fret view OR zoomed active-window view for effortless mobile reading
+ * - Support for both 6-string patterns and 3-string octave-to-octave shapes
  */
 public final class FretboardView extends View {
 
@@ -31,12 +33,12 @@ public final class FretboardView extends View {
     }
 
     private static final float SW = 640f;
-    private static final float SH = 212f;
-    private static final float X0 = 34f;
-    private static final float DX = (SW - X0 - 8f) / MusicTheory.FR;
+    private static final float SH = 224f;
+    private static final float X_GUTTER = 44f; // Room for 6E–1e string labels + nut
+    private static final float X_RIGHT = SW - 8f;
 
     private static final int[] SINGLE_DOTS = {3, 5, 7, 9, 15, 17, 19, 21};
-    private static final int[] FRET_LABELS = {3, 5, 7, 9, 12, 15, 17, 19, 21};
+    private static final String[] STRING_LABELS = {"6E", "5A", "4D", "3G", "2B", "1e"};
 
     private static final int COL_WOOD = Color.parseColor("#1D1612");
     private static final int COL_BINDING = Color.parseColor("#C9B996");
@@ -68,7 +70,12 @@ public final class FretboardView extends View {
     private int nextIdx = -1;
     private boolean showFingers = true;
     private boolean spanishNames = false;
+    private boolean zoomEnabled = true;
     private Map<Integer, String> resultMap = Collections.emptyMap();
+
+    // Computed visible fret span for current draw / touch mapping
+    private int visStart = 0; // first fret index drawn (0 = nut/open)
+    private int visEnd = MusicTheory.FR; // last fret index drawn (inclusive)
 
     @Nullable
     private OnFretTapListener tapListener;
@@ -81,12 +88,12 @@ public final class FretboardView extends View {
         strokePaint.setStyle(Paint.Style.STROKE);
         dashPaint.setStyle(Paint.Style.STROKE);
         dashPaint.setColor(COL_GOLD_BRIGHT);
-        dashPaint.setStrokeWidth(2f);
-        dashPaint.setPathEffect(new DashPathEffect(new float[]{4f, 3f}, 0f));
+        dashPaint.setStrokeWidth(2.4f);
+        dashPaint.setPathEffect(new DashPathEffect(new float[]{5f, 3f}, 0f));
 
         textPaint.setTextAlign(Paint.Align.CENTER);
 
-        pulseAnimator = ValueAnimator.ofFloat(1.0f, 1.12f);
+        pulseAnimator = ValueAnimator.ofFloat(1.0f, 1.13f);
         pulseAnimator.setDuration(550);
         pulseAnimator.setRepeatMode(ValueAnimator.REVERSE);
         pulseAnimator.setRepeatCount(ValueAnimator.INFINITE);
@@ -108,7 +115,8 @@ public final class FretboardView extends View {
             int nextIdx,
             @Nullable Map<Integer, String> resultMap,
             boolean showFingers,
-            boolean spanishNames
+            boolean spanishNames,
+            boolean zoomEnabled
     ) {
         this.bundle = bundle;
         this.pos = pos;
@@ -117,6 +125,9 @@ public final class FretboardView extends View {
         this.resultMap = resultMap != null ? resultMap : Collections.emptyMap();
         this.showFingers = showFingers;
         this.spanishNames = spanishNames;
+        this.zoomEnabled = zoomEnabled;
+
+        computeVisibleFrets();
 
         if (curIdx >= 0) {
             if (!pulseAnimator.isStarted()) pulseAnimator.start();
@@ -125,6 +136,32 @@ public final class FretboardView extends View {
             pulseScale = 1.0f;
         }
         invalidate();
+    }
+
+    private void computeVisibleFrets() {
+        if (!zoomEnabled || bundle == null) {
+            visStart = 0;
+            visEnd = MusicTheory.FR;
+            return;
+        }
+        int minF, maxF;
+        if (bundle.pattern != null) {
+            minF = bundle.pattern.minF;
+            maxF = bundle.pattern.maxF;
+        } else {
+            minF = pos;
+            maxF = pos + MusicTheory.W - 1;
+        }
+        int s = Math.max(0, minF - 1);
+        int e = Math.min(MusicTheory.FR, maxF + 1);
+        // Ensure a comfortable minimum width of 6 frets
+        while (e - s < 6) {
+            if (e < MusicTheory.FR) e++;
+            if (e - s < 6 && s > 0) s--;
+            if (s == 0 && e == MusicTheory.FR) break;
+        }
+        visStart = s;
+        visEnd = e;
     }
 
     @Override
@@ -137,16 +174,34 @@ public final class FretboardView extends View {
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         int w = MeasureSpec.getSize(widthMeasureSpec);
         if (w <= 0) w = (int) SW;
-        int h = Math.round(w * (SH / SW));
+        float aspect = zoomEnabled ? (250f / SW) : (SH / SW);
+        int h = Math.round(w * aspect);
         setMeasuredDimension(w, h);
     }
 
     private static float yStr(int i) {
-        return 26f + (5 - i) * 30f;
+        return 26f + (5 - i) * 31f;
     }
 
-    private static float fx(int f) {
-        return f > 0 ? X0 + (f - 0.5f) * DX : 16f;
+    private float getDx() {
+        int fretCount = Math.max(1, visEnd - visStart + (visStart == 0 ? 0 : 1));
+        return (X_RIGHT - X_GUTTER) / fretCount;
+    }
+
+    private float xFretWire(int f) {
+        float dx = getDx();
+        if (visStart == 0) {
+            return X_GUTTER + f * dx;
+        }
+        return X_GUTTER + (f - visStart + 1) * dx;
+    }
+
+    private float fx(int f) {
+        float dx = getDx();
+        if (f == 0 && visStart == 0) {
+            return X_GUTTER - 14f;
+        }
+        return xFretWire(f) - dx * 0.5f;
     }
 
     private static int resultColor(@Nullable String res) {
@@ -160,17 +215,26 @@ public final class FretboardView extends View {
         }
     }
 
+    private static boolean containsInt(int[] arr, int v) {
+        for (int x : arr) if (x == v) return true;
+        return false;
+    }
+
     @Override
     protected void onDraw(@NonNull Canvas canvas) {
         super.onDraw(canvas);
         if (bundle == null || getWidth() == 0 || getHeight() == 0) return;
 
+        float scaleX = getWidth() / SW;
+        float scaleY = getHeight() / SH;
         canvas.save();
-        canvas.scale(getWidth() / SW, getHeight() / SH);
+        canvas.scale(scaleX, scaleY);
 
         MusicTheory.Pattern p = bundle.pattern;
         int[] iv = bundle.iv;
         int rt = bundle.root;
+        float dx = getDx();
+        boolean zoomed = zoomEnabled && (visEnd - visStart) <= 10;
 
         Map<String, String> rk = new HashMap<>();
         for (Map.Entry<Integer, String> e : resultMap.entrySet()) {
@@ -188,30 +252,34 @@ public final class FretboardView extends View {
             }
         }
 
-        // Dark rosewood fretboard wood + cream binding lines
-        neckRect.set(X0, 16f, SW - 6f, 186f);
+        // Rosewood fretboard wood + cream binding lines
+        neckRect.set(X_GUTTER, 14f, X_RIGHT, 193f);
         fillPaint.setColor(COL_WOOD);
-        fillPaint.setAlpha(240);
+        fillPaint.setAlpha(245);
         canvas.drawRoundRect(neckRect, 4f, 4f, fillPaint);
 
         strokePaint.setColor(COL_BINDING);
-        strokePaint.setAlpha(155);
+        strokePaint.setAlpha(160);
         strokePaint.setStrokeWidth(1.6f);
-        canvas.drawLine(X0, 16.5f, SW - 6f, 16.5f, strokePaint);
-        canvas.drawLine(X0, 185.5f, SW - 6f, 185.5f, strokePaint);
+        canvas.drawLine(X_GUTTER, 14.5f, X_RIGHT, 14.5f, strokePaint);
+        canvas.drawLine(X_GUTTER, 192.5f, X_RIGHT, 192.5f, strokePaint);
 
-        // Active position gold highlight box (wraps all 6 strings OR only 3 active strings in Octave mode)
+        // Active position gold highlight box
         float wx0, wx1, wy0, wy1;
         if (p != null) {
-            wx0 = p.minF > 0 ? X0 + (p.minF - 1) * DX : 2f;
-            wx1 = X0 + p.maxF * DX;
+            int bMin = Math.max(visStart, p.minF);
+            int bMax = Math.min(visEnd, p.maxF);
+            wx0 = bMin == 0 ? (X_GUTTER - 22f) : (xFretWire(bMin) - dx);
+            wx1 = xFretWire(bMax);
             wy0 = yStr(p.maxStr) - 18f;
             wy1 = yStr(p.minStr) + 18f;
         } else {
-            wx0 = pos > 0 ? X0 + (pos - 1) * DX : 2f;
-            wx1 = X0 + (pos + MusicTheory.W - 1) * DX;
+            int bMin = Math.max(visStart, pos);
+            int bMax = Math.min(visEnd, pos + MusicTheory.W - 1);
+            wx0 = bMin == 0 ? (X_GUTTER - 22f) : (xFretWire(bMin) - dx);
+            wx1 = xFretWire(bMax);
             wy0 = 8f;
-            wy1 = 194f;
+            wy1 = 199f;
         }
         boxRect.set(wx0, wy0, wx1, wy1);
         fillPaint.setColor(COL_GOLD);
@@ -219,50 +287,70 @@ public final class FretboardView extends View {
         canvas.drawRoundRect(boxRect, 8f, 8f, fillPaint);
 
         strokePaint.setColor(COL_GOLD);
-        strokePaint.setAlpha(195);
-        strokePaint.setStrokeWidth(1.8f);
+        strokePaint.setAlpha(200);
+        strokePaint.setStrokeWidth(2f);
         canvas.drawRoundRect(boxRect, 8f, 8f, strokePaint);
 
-        // Frets (bone nut + nickel-silver wires)
-        for (int f = 0; f <= MusicTheory.FR; f++) {
-            float x = X0 + f * DX;
+        // Frets
+        for (int f = visStart; f <= visEnd; f++) {
+            float x = xFretWire(f);
+            if (x < X_GUTTER - 2f || x > X_RIGHT + 2f) continue;
             strokePaint.setColor(f == 0 ? COL_NUT : COL_FRET);
             strokePaint.setAlpha(255);
-            strokePaint.setStrokeWidth(f == 0 ? 5.5f : 1.5f);
-            canvas.drawLine(x, 17f, x, 185f, strokePaint);
+            strokePaint.setStrokeWidth(f == 0 ? 5.5f : 1.7f);
+            canvas.drawLine(x, 15f, x, 192f, strokePaint);
         }
 
         // Inlay dots
         fillPaint.setColor(COL_DOT);
         fillPaint.setAlpha(255);
-        for (int f : SINGLE_DOTS) {
-            canvas.drawCircle(fx(f), 101f, 4.2f, fillPaint);
+        for (int f = Math.max(1, visStart); f <= visEnd; f++) {
+            if (containsInt(SINGLE_DOTS, f)) {
+                canvas.drawCircle(fx(f), 103.5f, zoomed ? 6f : 4.2f, fillPaint);
+            } else if (f == 12) {
+                canvas.drawCircle(fx(f), 72.5f, zoomed ? 6f : 4.2f, fillPaint);
+                canvas.drawCircle(fx(f), 134.5f, zoomed ? 6f : 4.2f, fillPaint);
+            }
         }
-        canvas.drawCircle(fx(12), 71f, 4.2f, fillPaint);
-        canvas.drawCircle(fx(12), 131f, 4.2f, fillPaint);
 
         // Strings
         strokePaint.setColor(COL_STRING);
         strokePaint.setAlpha(195);
         for (int i = 0; i < 6; i++) {
-            strokePaint.setStrokeWidth(2.6f - i * 0.38f);
+            strokePaint.setStrokeWidth(2.6f - i * 0.36f);
             float y = yStr(i);
-            canvas.drawLine(4f, y, SW - 4f, y, strokePaint);
+            canvas.drawLine(X_GUTTER - 4f, y, X_RIGHT, y, strokePaint);
+        }
+
+        // Left-side string labels (6E–1e)
+        textPaint.setColor(COL_GOLD);
+        textPaint.setTypeface(Typeface.DEFAULT_BOLD);
+        textPaint.setTextSize(zoomed ? 12.5f : 11f);
+        for (int i = 0; i < 6; i++) {
+            canvas.drawText(STRING_LABELS[i], 18f, yStr(i) + 4f, textPaint);
         }
 
         // Fret labels
         textPaint.setColor(COL_MUTED);
         textPaint.setTypeface(Typeface.DEFAULT_BOLD);
-        textPaint.setTextSize(11f);
-        for (int f : FRET_LABELS) {
-            canvas.drawText(String.valueOf(f), fx(f), 206f, textPaint);
+        textPaint.setTextSize(zoomed ? 13f : 11f);
+        for (int f = visStart; f <= visEnd; f++) {
+            if (f == 0) continue;
+            if (!zoomed && f != 3 && f != 5 && f != 7 && f != 9 && f != 12 && f != 15 && f != 17 && f != 19 && f != 21) {
+                continue;
+            }
+            canvas.drawText(String.valueOf(f), fx(f), 213f, textPaint);
         }
 
         // Scale/chord notes
-        float noteFontSize = spanishNames ? 8.5f : 11f;
+        float inwRadius = zoomed ? 16.5f : 11.2f;
+        float outRadius = zoomed ? 10.5f : 6.8f;
+        float noteFontSize = zoomed ? (spanishNames ? 11.5f : 14.5f) : (spanishNames ? 8.5f : 11f);
+        float fingerFontSize = zoomed ? 16.5f : 12f;
+
         textPaint.setTypeface(Typeface.DEFAULT_BOLD);
         for (int i = 0; i < 6; i++) {
-            for (int f = 0; f <= MusicTheory.FR; f++) {
+            for (int f = visStart; f <= visEnd; f++) {
                 int m = MusicTheory.OPEN[i] + f;
                 int d = MusicTheory.mod12(m - rt);
                 if (!MusicTheory.contains(iv, d)) continue;
@@ -279,22 +367,21 @@ public final class FretboardView extends View {
 
                 fillPaint.setColor(col);
                 fillPaint.setAlpha(inw ? 255 : 68);
-                canvas.drawCircle(cx, cy, inw ? 11.2f : 6.8f, fillPaint);
+                canvas.drawCircle(cx, cy, inw ? inwRadius : outRadius, fillPaint);
 
-                // Subtle bright cream halo on in-window tonic notes to emphasize the root
                 if (inw && d == 0 && rCol == 0) {
                     strokePaint.setColor(COL_NUT);
-                    strokePaint.setAlpha(210);
-                    strokePaint.setStrokeWidth(1.5f);
-                    canvas.drawCircle(cx, cy, 11.8f, strokePaint);
+                    strokePaint.setAlpha(220);
+                    strokePaint.setStrokeWidth(zoomed ? 2.2f : 1.5f);
+                    canvas.drawCircle(cx, cy, inwRadius + 0.8f, strokePaint);
                 }
 
                 if (inw) {
                     boolean fingerLab = p != null && showFingers && x != null;
                     textPaint.setColor(COL_DARK);
-                    textPaint.setTextSize(fingerLab ? 12f : noteFontSize);
+                    textPaint.setTextSize(fingerLab ? fingerFontSize : noteFontSize);
                     String lbl = fingerLab ? String.valueOf(x.finger) : MusicTheory.noteName(m, spanishNames);
-                    canvas.drawText(lbl, cx, cy + 4f, textPaint);
+                    canvas.drawText(lbl, cx, cy + (zoomed ? 5.5f : 4f), textPaint);
                 }
             }
         }
@@ -302,29 +389,33 @@ public final class FretboardView extends View {
         // Next note dashed ring
         if (nextIdx >= 0 && nextIdx < bundle.seq.size()) {
             MusicTheory.NotePos qn = bundle.seq.get(nextIdx);
-            canvas.drawCircle(fx(qn.fret), yStr(qn.stringIdx), 16f, dashPaint);
+            if (qn.fret >= visStart && qn.fret <= visEnd) {
+                canvas.drawCircle(fx(qn.fret), yStr(qn.stringIdx), inwRadius + 5f, dashPaint);
+            }
         }
 
         // Current note pulsing gold highlight
         if (curIdx >= 0 && curIdx < bundle.seq.size()) {
             MusicTheory.NotePos qc = bundle.seq.get(curIdx);
-            float cx = fx(qc.fret);
-            float cy = yStr(qc.stringIdx);
-            float rad = 17f * pulseScale;
+            if (qc.fret >= visStart && qc.fret <= visEnd) {
+                float cx = fx(qc.fret);
+                float cy = yStr(qc.stringIdx);
+                float rad = (zoomed ? 21.5f : 17f) * pulseScale;
 
-            fillPaint.setColor(COL_GOLD_BRIGHT);
-            fillPaint.setAlpha(255);
-            canvas.drawCircle(cx, cy, rad, fillPaint);
+                fillPaint.setColor(COL_GOLD_BRIGHT);
+                fillPaint.setAlpha(255);
+                canvas.drawCircle(cx, cy, rad, fillPaint);
 
-            strokePaint.setColor(Color.WHITE);
-            strokePaint.setAlpha(255);
-            strokePaint.setStrokeWidth(2.2f);
-            canvas.drawCircle(cx, cy, rad, strokePaint);
+                strokePaint.setColor(Color.WHITE);
+                strokePaint.setAlpha(255);
+                strokePaint.setStrokeWidth(2.4f);
+                canvas.drawCircle(cx, cy, rad, strokePaint);
 
-            textPaint.setColor(COL_DARK);
-            textPaint.setTypeface(Typeface.DEFAULT_BOLD);
-            textPaint.setTextSize(spanishNames ? 10.5f : 13f);
-            canvas.drawText(MusicTheory.noteName(qc.midi, spanishNames), cx, cy + 4.5f, textPaint);
+                textPaint.setColor(COL_DARK);
+                textPaint.setTypeface(Typeface.DEFAULT_BOLD);
+                textPaint.setTextSize(zoomed ? (spanishNames ? 13f : 16f) : (spanishNames ? 10.5f : 13f));
+                canvas.drawText(MusicTheory.noteName(qc.midi, spanishNames), cx, cy + (zoomed ? 5.5f : 4.5f), textPaint);
+            }
         }
 
         canvas.restore();
@@ -339,8 +430,17 @@ public final class FretboardView extends View {
             if (getWidth() > 0 && getHeight() > 0 && tapListener != null) {
                 float vx = event.getX() * SW / getWidth();
                 float vy = event.getY() * SH / getHeight();
-                int stringIdx = Math.max(0, Math.min(5, Math.round(5f - (vy - 26f) / 30f)));
-                int fret = vx < X0 ? 0 : Math.min(MusicTheory.FR, (int) Math.floor((vx - X0) / DX) + 1);
+                int stringIdx = Math.max(0, Math.min(5, Math.round(5f - (vy - 26f) / 31f)));
+
+                float dx = getDx();
+                int fret;
+                if (vx < X_GUTTER) {
+                    fret = visStart;
+                } else {
+                    int idx = (int) Math.floor((vx - X_GUTTER) / dx);
+                    fret = (visStart == 0) ? (idx + 1) : (visStart + idx);
+                }
+                fret = Math.max(0, Math.min(MusicTheory.FR, fret));
                 tapListener.onFretTap(stringIdx, fret);
                 performClick();
             }

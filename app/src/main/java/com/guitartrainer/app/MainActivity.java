@@ -35,6 +35,7 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
@@ -48,12 +49,14 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
 /**
  * 100% Native Java Android Guitar Scales and Arpeggios Trainer
- * styled after a classic Marshall JCM / Plexi amplifier.
+ * styled after a classic Marshall JCM / Plexi amplifier, redesigned for
+ * beginner accessibility and habit-building.
  */
 public class MainActivity extends AppCompatActivity {
 
@@ -63,32 +66,39 @@ public class MainActivity extends AppCompatActivity {
     private static final int[] PBR_VALUES = {1, 2, 4};
     private static final String[] TM_VALUES = {"ac", "el", "sat"};
 
+    // Filtered index lists for Beginner mode (low cognitive load)
+    private static final int[] BEGINNER_SCALES = {17, 0, 5, 18, 19}; // Pent menor, Mayor, Menor, Pent mayor, Blues
+    private static final int[] BEGINNER_PROGS = {1, 0, 12, 10}; // Pop, I-IV-V-I, Andaluza, Blues 12
+
     // App state
     private String mode = "esc"; // "esc", "arp", "prg"
-    private boolean octave3Str = false; // false = 6 cuerdas, true = octava (3 cuerdas)
+    private boolean beginnerMode = true;
+    private boolean octave3Str = true; // Beginner-friendly default: 3-string octave
+    private boolean zoomFretboard = true; // Zoomed readable view on mobile
     private int chordIdx = 1;
     private int styleIdx = 2;
     private int root = 9; // A
-    private int scaleIdx = 5; // Minor natural
+    private int scaleIdx = 17; // Pentatónica menor
     private int pos = 4;
     private int selS = 0;
     private int selJ = 0;
-    private int bpm = 80;
+    private int bpm = 60;
     private int sub = 1;
     private int latMs = 90;
     private boolean showFingers = true;
     private boolean spanishNames = false;
     private boolean running = false;
     private boolean practicing = false;
+    private boolean waitMode = false; // "Espera mi nota" mode (no metronome)
 
     private int progIdx = 1;
-    private String pracType = "tono"; // "tono", "modo_fijo", "modo_pos", "arp"
+    private String pracType = "tono";
     private int area = 7;
     private int pbr = 1;
     private String backingRhythm = "str";
     private boolean bassOn = true;
     private boolean drumsOn = false;
-    private boolean guideOn = true; // Active by default so scale/arpeggio sounds on Practicar
+    private boolean guideOn = true;
     private boolean backingOn = true;
     private boolean headphones = false;
     private boolean clickOn = true;
@@ -96,15 +106,38 @@ public class MainActivity extends AppCompatActivity {
     private float volGuide = 0.8f;
     private float volBacking = 0.7f;
 
+    // Wait-mode state
+    private int waitIdx = 0;
+    private int waitStableMidi = -1;
+    private int waitStableCount = 0;
+    private boolean waitAdvancePending = false;
+    private long waitAdvanceAtMs = 0;
+    private final Map<Integer, String> waitResults = new HashMap<>();
+
+    // Soft speed-trainer state
+    private int lastEvaluatedRound = -1;
+    private int consecutiveCleanRounds = 0;
+    private int suggestedBpm = 0;
+
     // Active music data
     private MusicTheory.Bundle curBundle;
     private MusicTheory.ProgBuild curProg = new MusicTheory.ProgBuild();
+    private int[] activeScaleIds = BEGINNER_SCALES;
+    private int[] activeProgIds = BEGINNER_PROGS;
 
     // Audio, pitch, tracker
     private AudioEngine audio;
     private PitchDetector pitchDetector;
     private PracticeTracker tracker;
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
+
+    // Tuner dialog state
+    @Nullable private AlertDialog tunerDialog;
+    @Nullable private TextView tunerNoteTv, tunerFreqTv, tunerStatusTv;
+    @Nullable private View tunerIndicator;
+    private boolean tunerActive = false;
+    private boolean pendingTunerLaunch = false;
+    private boolean pendingWaitLaunch = false;
 
     private static final class BeatEvent {
         final double t;
@@ -167,16 +200,21 @@ public class MainActivity extends AppCompatActivity {
     private boolean resetConfirmArmed = false;
     private boolean updatingUi = false;
 
-    // Layout containers for smooth portrait/landscape switching
+    // Layout containers
     private LinearLayout rootFrame;
     private LinearLayout contentHost;
+    private LinearLayout quickStartBar;
     private LinearLayout selBlock;
     private LinearLayout leftBlock;
     private LinearLayout panelBlock;
 
-    // Header views
+    // Header & quick-start views
     private TextView titleView;
+    private Button btnTuner;
     private View powerJewel;
+    private Button btnQuickStart;
+    private Button btnLevel;
+    private TextView tvRecordBadge;
 
     // Selector views
     private Button tabEsc, tabArp, tabPrg;
@@ -186,19 +224,26 @@ public class MainActivity extends AppCompatActivity {
 
     // Left / Fretboard views
     private FretboardView fretboardView;
+    private Button btnZoom;
     private TextView tvPosInfo;
     private FlowLayout pstripFlow;
     private TextView tvNow;
     private FlowLayout seqFlow;
     private TextView tvStat;
+    private LinearLayout speedSuggestBar;
+    private TextView tvSpeedSuggest;
+    private Button btnSpeedAccept;
+    private Button btnSkipWait;
 
     // Daily practice views
     private TextView tvTodayTime;
     private View barFill;
     private TextView tvStreak;
+    private Button btnGoal5, btnGoal10, btnGoal15;
     private FlowLayout daysFlow;
 
     // Control panel views
+    private View plexiPlate;
     private TextView tvBpmVal;
     private View pulseDot;
     private SeekBar sbBpm;
@@ -206,7 +251,7 @@ public class MainActivity extends AppCompatActivity {
     private View lPosWrap, lPnWrap;
     private TextView tvPosVal;
     private SeekBar sbPos;
-    private Button btnMetro, btnPrac;
+    private Button btnMetro, btnPrac, btnWait;
     private Button chipGuide, chipHp;
     private View backingBox;
     private Button chipBase, chipBass, chipDrums;
@@ -222,17 +267,42 @@ public class MainActivity extends AppCompatActivity {
     private Button btnClick, btnLabels, btnNames, btnReset;
 
     private final ActivityResultLauncher<String> micPermissionLauncher =
-            registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted ->
-                    startSessionInternal(true, granted));
+            registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
+                if (pendingTunerLaunch) {
+                    pendingTunerLaunch = false;
+                    if (granted) showTunerDialog();
+                    else tvMsg.setText("Permiso de micrófono denegado: no puedo abrir el afinador.");
+                    return;
+                }
+                if (pendingWaitLaunch) {
+                    pendingWaitLaunch = false;
+                    startWaitModeInternal(granted);
+                    return;
+                }
+                startSessionInternal(true, granted);
+            });
 
     private final Runnable loopRunnable = new Runnable() {
         @Override
         public void run() {
             if (!running) return;
-            tick();
-            judge();
-            frame();
+            if (waitMode) {
+                tickWaitMode();
+            } else {
+                tick();
+                judge();
+                frame();
+            }
             uiHandler.postDelayed(this, 20);
+        }
+    };
+
+    private final Runnable tunerRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (!tunerActive) return;
+            updateTunerUi();
+            uiHandler.postDelayed(this, 60);
         }
     };
 
@@ -268,6 +338,30 @@ public class MainActivity extends AppCompatActivity {
         pitchDetector = new PitchDetector();
         tracker = new PracticeTracker(this);
 
+        // Restore last practice session (P0)
+        PracticeTracker.SavedSession saved = tracker.loadSession();
+        mode = saved.mode;
+        beginnerMode = saved.beginnerMode;
+        octave3Str = saved.octave3Str;
+        zoomFretboard = saved.zoomFretboard;
+        root = saved.root;
+        scaleIdx = saved.scaleIdx;
+        chordIdx = saved.chordIdx;
+        styleIdx = saved.styleIdx;
+        progIdx = saved.progIdx;
+        pracType = saved.pracType;
+        pos = saved.pos;
+        selS = saved.selS;
+        selJ = saved.selJ;
+        area = saved.area;
+        bpm = saved.bpm;
+        sub = saved.sub;
+        guideOn = saved.guideOn;
+        headphones = saved.headphones;
+        spanishNames = saved.spanishNames;
+        showFingers = saved.showFingers;
+        timbre = saved.timbre;
+
         buildUi();
         setContentView(rootFrame);
 
@@ -280,14 +374,49 @@ public class MainActivity extends AppCompatActivity {
         });
 
         populateSelectors();
-        defSel();
-        defPos();
+        if (!tracker.hasSavedSession()) {
+            defSel();
+            defPos();
+        }
         updateModeUi();
-        setBpm(80);
+        setBpm(bpm);
         refresh();
         updateActionButtons();
         showProgress();
         applyOrientationLayout(getResources().getConfiguration());
+    }
+
+    private void persistSession() {
+        PracticeTracker.SavedSession s = new PracticeTracker.SavedSession();
+        s.mode = mode;
+        s.beginnerMode = beginnerMode;
+        s.octave3Str = octave3Str;
+        s.zoomFretboard = zoomFretboard;
+        s.root = root;
+        s.scaleIdx = scaleIdx;
+        s.chordIdx = chordIdx;
+        s.styleIdx = styleIdx;
+        s.progIdx = progIdx;
+        s.pracType = pracType;
+        s.pos = pos;
+        s.selS = selS;
+        s.selJ = selJ;
+        s.area = area;
+        s.bpm = bpm;
+        s.sub = sub;
+        s.guideOn = guideOn;
+        s.headphones = headphones;
+        s.spanishNames = spanishNames;
+        s.showFingers = showFingers;
+        s.timbre = timbre;
+        s.goalMinutes = Math.round(tracker.getGoalSec() / 60f);
+        tracker.saveSession(s);
+    }
+
+    private String currentRecordKey() {
+        if ("arp".equals(mode)) return "arp_" + root + "_" + chordIdx + "_" + styleIdx;
+        if ("prg".equals(mode)) return "prg_" + root + "_" + progIdx + "_" + pracType;
+        return "esc_" + root + "_" + scaleIdx + "_" + (octave3Str ? "3s" : "6s");
     }
 
     @Override
@@ -299,6 +428,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onPause() {
         super.onPause();
+        persistSession();
         if (running) {
             long now = System.currentTimeMillis();
             float dt = Math.min(2f, (now - lastTrackMs) / 1000f);
@@ -310,6 +440,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onStop() {
         super.onStop();
+        closeTunerDialog();
         if (!running) {
             pitchDetector.stop();
             micOK = false;
@@ -319,6 +450,7 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        closeTunerDialog();
         stopEngine(true);
         pitchDetector.stop();
         audio.stop();
@@ -337,35 +469,89 @@ public class MainActivity extends AppCompatActivity {
         rootFrame.setOrientation(LinearLayout.VERTICAL);
         rootFrame.setBackground(MarshallTheme.createTolexBackground(this));
 
-        // Marshall Amp Nameplate Header
+        // Marshall Amp Nameplate Header + Tuner button + Power lamp
         LinearLayout headerBar = new LinearLayout(this);
         headerBar.setOrientation(LinearLayout.HORIZONTAL);
         headerBar.setGravity(Gravity.CENTER_VERTICAL);
         headerBar.setBackground(MarshallTheme.createNameplateHeader(this));
-        headerBar.setPadding(dp(12), dp(8), dp(12), dp(8));
+        headerBar.setPadding(dp(10), dp(7), dp(10), dp(7));
 
         titleView = new TextView(this);
-        titleView.setText("GUITAR SCALES & ARPEGGIOS");
+        titleView.setText("GUITAR TRAINER");
         titleView.setTextColor(MarshallTheme.COL_CREAM);
         titleView.setTypeface(Typeface.create("serif", Typeface.BOLD_ITALIC));
-        titleView.setLetterSpacing(0.08f);
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        titleView.setLetterSpacing(0.06f);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         titleView.setShadowLayer(4f, 0f, 1.5f, Color.BLACK);
         headerBar.addView(titleView, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView powerLbl = new TextView(this);
-        powerLbl.setText("PWR ");
-        powerLbl.setTextColor(MarshallTheme.COL_GOLD);
-        powerLbl.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
-        powerLbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
-        headerBar.addView(powerLbl);
+        btnTuner = new Button(this);
+        btnTuner.setText("Afinador");
+        btnTuner.setAllCaps(false);
+        btnTuner.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        btnTuner.setTypeface(null, Typeface.BOLD);
+        btnTuner.setTextColor(MarshallTheme.COL_GOLD_BRIGHT);
+        btnTuner.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.COL_CHASSIS_DEEP, MarshallTheme.COL_GOLD, 8, 1));
+        btnTuner.setPadding(dp(9), dp(4), dp(9), dp(4));
+        btnTuner.setMinimumHeight(0);
+        btnTuner.setMinHeight(0);
+        btnTuner.setOnClickListener(v -> openTuner());
+        LinearLayout.LayoutParams tunerLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tunerLp.rightMargin = dp(8);
+        headerBar.addView(btnTuner, tunerLp);
 
         powerJewel = new View(this);
         powerJewel.setBackground(MarshallTheme.createJewelLamp(this, MarshallTheme.COL_JEWEL_DARK, MarshallTheme.COL_GOLD));
-        headerBar.addView(powerJewel, new LinearLayout.LayoutParams(dp(14), dp(14)));
+        headerBar.addView(powerJewel, new LinearLayout.LayoutParams(dp(13), dp(13)));
 
-        LinearLayout.LayoutParams hdrLp = lpMatchWrap(dp(10), dp(8), dp(10), dp(4));
-        rootFrame.addView(headerBar, hdrLp);
+        rootFrame.addView(headerBar, lpMatchWrap(dp(10), dp(8), dp(10), dp(4)));
+
+        // Quick-Start Bar (Low-friction entry for procrastinators)
+        quickStartBar = new LinearLayout(this);
+        quickStartBar.setOrientation(LinearLayout.HORIZONTAL);
+        quickStartBar.setGravity(Gravity.CENTER_VERTICAL);
+        quickStartBar.setPadding(dp(10), 0, dp(10), dp(4));
+
+        btnQuickStart = new Button(this);
+        btnQuickStart.setText("▶ Retomar (2 min)");
+        btnQuickStart.setAllCaps(false);
+        btnQuickStart.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        btnQuickStart.setTypeface(null, Typeface.BOLD);
+        btnQuickStart.setTextColor(MarshallTheme.COL_INK);
+        btnQuickStart.setBackground(MarshallTheme.createGoldPrimaryButton(this, 9));
+        btnQuickStart.setPadding(dp(10), dp(8), dp(10), dp(8));
+        btnQuickStart.setMinimumHeight(0);
+        btnQuickStart.setMinHeight(0);
+        btnQuickStart.setOnClickListener(v -> {
+            if (running) stopEngine(false);
+            else if (beginnerMode) startWaitMode();
+            else handlePracticeTap();
+        });
+        addWeighted(quickStartBar, btnQuickStart, 1.35f, 0, 0, dp(6), 0);
+
+        btnLevel = new Button(this);
+        btnLevel.setAllCaps(false);
+        btnLevel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        btnLevel.setTypeface(null, Typeface.BOLD);
+        btnLevel.setPadding(dp(8), dp(8), dp(8), dp(8));
+        btnLevel.setMinimumHeight(0);
+        btnLevel.setMinHeight(0);
+        btnLevel.setOnClickListener(v -> {
+            beginnerMode = !beginnerMode;
+            if (beginnerMode) {
+                if (!containsInt(BEGINNER_SCALES, scaleIdx)) scaleIdx = 17;
+                if (!containsInt(BEGINNER_PROGS, progIdx)) progIdx = 1;
+                octave3Str = true;
+                defSel();
+            }
+            populateSelectors();
+            updateModeUi();
+            onParamChanged();
+        });
+        addWeighted(quickStartBar, btnLevel, 0.9f, 0, 0, 0, 0);
+
+        rootFrame.addView(quickStartBar, lpMatchWrap(0, 0, 0, dp(2)));
 
         contentHost = new LinearLayout(this);
         contentHost.setOrientation(LinearLayout.VERTICAL);
@@ -384,7 +570,7 @@ public class MainActivity extends AppCompatActivity {
         detach(leftBlock);
         detach(panelBlock);
 
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, landscape ? 14 : 17);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, landscape ? 14 : 16);
 
         if (landscape) {
             LinearLayout cols = new LinearLayout(this);
@@ -434,19 +620,19 @@ public class MainActivity extends AppCompatActivity {
         selBlock = new LinearLayout(this);
         selBlock.setOrientation(LinearLayout.VERTICAL);
         selBlock.setBackground(MarshallTheme.createChassisPanel(this, 12));
-        selBlock.setPadding(dp(10), dp(10), dp(10), dp(8));
-        selBlock.setLayoutParams(lpMatchWrap(0, dp(4), 0, dp(4)));
+        selBlock.setPadding(dp(10), dp(9), dp(10), dp(7));
+        selBlock.setLayoutParams(lpMatchWrap(0, dp(2), 0, dp(4)));
 
         // Tabs
         LinearLayout tabs = new LinearLayout(this);
         tabs.setOrientation(LinearLayout.HORIZONTAL);
         tabEsc = makeTabButton("Escalas", () -> setMode("esc"));
-        tabArp = makeTabButton("Arpegios y sweep", () -> setMode("arp"));
+        tabArp = makeTabButton("Arpegios", () -> setMode("arp"));
         tabPrg = makeTabButton("Progresiones", () -> setMode("prg"));
         addWeighted(tabs, tabEsc, 1f, 0, 0, dp(6), 0);
         addWeighted(tabs, tabArp, 1f, 0, 0, dp(6), 0);
         addWeighted(tabs, tabPrg, 1f, 0, 0, 0, 0);
-        selBlock.addView(tabs, lpMatchWrap(0, 0, 0, dp(8)));
+        selBlock.addView(tabs, lpMatchWrap(0, 0, 0, dp(7)));
 
         // Row 1: Root + Scale / Chord / Prog
         LinearLayout row1 = new LinearLayout(this);
@@ -479,7 +665,7 @@ public class MainActivity extends AppCompatActivity {
         rowPrType = rPr;
         selBlock.addView(rowPrType, lpMatchWrap(0, dp(4), 0, dp(4)));
 
-        // Row 3: Scale Span (6 cuerdas vs Octava a octava en 3 cuerdas)
+        // Row 3: Scale Span
         spSpan = makeSpinner();
         rowSpan = wrapLabeled("RANGO DE ESCALA", spSpan);
         selBlock.addView(rowSpan, lpMatchWrap(0, dp(4), 0, dp(4)));
@@ -489,7 +675,6 @@ public class MainActivity extends AppCompatActivity {
         rowStyle = wrapLabeled("ESTILO", spStyle);
         selBlock.addView(rowStyle, lpMatchWrap(0, dp(4), 0, dp(4)));
 
-        // Hint
         tvHint = makeHintText();
         selBlock.addView(tvHint, lpMatchWrap(dp(2), dp(2), dp(2), dp(2)));
 
@@ -500,17 +685,19 @@ public class MainActivity extends AppCompatActivity {
             defPos();
             onParamChanged();
         });
-        setSpinnerListener(spScale, this::setScaleIdx);
-        setSpinnerListener(spScale2, this::setScaleIdx);
+        setSpinnerListener(spScale, posIdx -> setScaleIdx(activeScaleIds[posIdx]));
+        setSpinnerListener(spScale2, posIdx -> setScaleIdx(activeScaleIds[posIdx]));
         setSpinnerListener(spChord, idx -> {
             chordIdx = idx;
             onParamChanged();
         });
-        setSpinnerListener(spProg, idx -> {
-            progIdx = idx;
+        setSpinnerListener(spProg, posIdx -> {
+            progIdx = activeProgIds[posIdx];
             scaleIdx = MusicTheory.PROGRESSIONS[progIdx].recScale;
-            syncSpinner(spScale, scaleIdx);
-            syncSpinner(spScale2, scaleIdx);
+            if (beginnerMode && !containsInt(BEGINNER_SCALES, scaleIdx)) {
+                scaleIdx = 0;
+            }
+            syncScaleSpinners();
             onParamChanged();
         });
         setSpinnerListener(spPrType, idx -> {
@@ -536,53 +723,128 @@ public class MainActivity extends AppCompatActivity {
         leftBlock = new LinearLayout(this);
         leftBlock.setOrientation(LinearLayout.VERTICAL);
 
-        // Fretboard Speaker-Cabinet Frame (Marshall Basketweave Grille + Gold Piping)
+        // Fretboard Cabinet Frame (Marshall Basketweave Grille + Gold Piping)
         FrameLayout bw = new FrameLayout(this);
         bw.setBackground(MarshallTheme.createGrilleCard(this, 12));
-        bw.setPadding(dp(6), dp(10), dp(6), dp(10));
+        bw.setPadding(dp(6), dp(9), dp(6), dp(9));
         fretboardView = new FretboardView(this);
-        fretboardView.setOnFretTapListener((stringIdx, fret) -> changeKeepingState(() -> {
-            if ("esc".equals(mode)) {
-                int[] res = octave3Str
-                        ? MusicTheory.pickOctaveAt(curIv(), root, stringIdx, fret)
-                        : MusicTheory.pickAt(curIv(), root, stringIdx, fret);
-                selS = res[0];
-                selJ = res[1];
-            } else if ("prg".equals(mode)) {
-                area = Math.max(1, fret);
-            } else {
-                pos = Math.max(0, Math.min(MusicTheory.FR - MusicTheory.W + 1, fret - 2));
-            }
-        }));
+        fretboardView.setOnFretTapListener(this::onFretboardTap);
         bw.addView(fretboardView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        leftBlock.addView(bw, lpMatchWrap(0, dp(6), 0, dp(6)));
+        leftBlock.addView(bw, lpMatchWrap(0, dp(4), 0, dp(4)));
+
+        // Info + Zoom + Record row
+        LinearLayout infoRow = new LinearLayout(this);
+        infoRow.setOrientation(LinearLayout.HORIZONTAL);
+        infoRow.setGravity(Gravity.CENTER_VERTICAL);
 
         tvPosInfo = makeHintText();
-        leftBlock.addView(tvPosInfo, lpMatchWrap(dp(4), 0, dp(4), dp(6)));
+        infoRow.addView(tvPosInfo, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        btnZoom = new Button(this);
+        btnZoom.setAllCaps(false);
+        btnZoom.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        btnZoom.setTypeface(null, Typeface.BOLD);
+        btnZoom.setPadding(dp(8), dp(4), dp(8), dp(4));
+        btnZoom.setMinimumHeight(0);
+        btnZoom.setMinHeight(0);
+        btnZoom.setOnClickListener(v -> {
+            zoomFretboard = !zoomFretboard;
+            updateZoomButton();
+            persistSession();
+            fretboardView.setState(curBundle, pos, -1, -1, waitMode ? waitResults : null,
+                    showFingers, spanishNames, zoomFretboard);
+            fretboardView.requestLayout();
+        });
+        LinearLayout.LayoutParams zLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        zLp.leftMargin = dp(8);
+        infoRow.addView(btnZoom, zLp);
+        leftBlock.addView(infoRow, lpMatchWrap(dp(2), 0, dp(2), dp(4)));
+
+        tvRecordBadge = makeHintText();
+        tvRecordBadge.setTextColor(MarshallTheme.COL_GOLD);
+        tvRecordBadge.setTypeface(null, Typeface.BOLD);
+        leftBlock.addView(tvRecordBadge, lpMatchWrap(dp(4), 0, dp(4), dp(3)));
 
         pstripFlow = new FlowLayout(this, dp(5), dp(5));
         pstripFlow.setVisibility(View.GONE);
-        leftBlock.addView(pstripFlow, lpMatchWrap(0, dp(2), 0, dp(6)));
+        leftBlock.addView(pstripFlow, lpMatchWrap(0, dp(2), 0, dp(5)));
+
+        // Current note + Skip button (shown in wait mode)
+        LinearLayout nowRow = new LinearLayout(this);
+        nowRow.setOrientation(LinearLayout.HORIZONTAL);
+        nowRow.setGravity(Gravity.CENTER_VERTICAL);
 
         tvNow = new TextView(this);
         tvNow.setTextColor(MarshallTheme.COL_CREAM);
         tvNow.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         tvNow.setMinHeight(dp(44));
         tvNow.setGravity(Gravity.CENTER_VERTICAL);
-        tvNow.setBackground(MarshallTheme.roundedBox(this, Color.argb(185, 22, 20, 18), MarshallTheme.COL_LINE, 10, 1));
+        tvNow.setBackground(MarshallTheme.roundedBox(this, Color.argb(190, 22, 20, 18), MarshallTheme.COL_LINE, 10, 1));
         tvNow.setPadding(dp(10), dp(6), dp(10), dp(6));
-        leftBlock.addView(tvNow, lpMatchWrap(0, dp(2), 0, dp(6)));
+        nowRow.addView(tvNow, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        btnSkipWait = new Button(this);
+        btnSkipWait.setText("Saltar ›");
+        btnSkipWait.setAllCaps(false);
+        btnSkipWait.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        btnSkipWait.setTypeface(null, Typeface.BOLD);
+        btnSkipWait.setTextColor(MarshallTheme.COL_GOLD_BRIGHT);
+        btnSkipWait.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.COL_CHASSIS_DEEP, MarshallTheme.COL_GOLD, 9, 1));
+        btnSkipWait.setPadding(dp(10), dp(10), dp(10), dp(10));
+        btnSkipWait.setVisibility(View.GONE);
+        btnSkipWait.setOnClickListener(v -> advanceWaitNote(true));
+        LinearLayout.LayoutParams skipLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        skipLp.leftMargin = dp(6);
+        nowRow.addView(btnSkipWait, skipLp);
+        leftBlock.addView(nowRow, lpMatchWrap(0, dp(2), 0, dp(5)));
+
+        // Soft Speed Trainer suggestion bar (+3 BPM optional)
+        speedSuggestBar = new LinearLayout(this);
+        speedSuggestBar.setOrientation(LinearLayout.HORIZONTAL);
+        speedSuggestBar.setGravity(Gravity.CENTER_VERTICAL);
+        speedSuggestBar.setBackground(MarshallTheme.roundedBox(this, Color.parseColor("#1B2D20"), MarshallTheme.COL_OK, 9, 1));
+        speedSuggestBar.setPadding(dp(10), dp(7), dp(8), dp(7));
+        speedSuggestBar.setVisibility(View.GONE);
+
+        tvSpeedSuggest = new TextView(this);
+        tvSpeedSuggest.setTextColor(MarshallTheme.COL_CREAM);
+        tvSpeedSuggest.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        speedSuggestBar.addView(tvSpeedSuggest, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        btnSpeedAccept = new Button(this);
+        btnSpeedAccept.setText("Subir");
+        btnSpeedAccept.setAllCaps(false);
+        btnSpeedAccept.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        btnSpeedAccept.setTypeface(null, Typeface.BOLD);
+        btnSpeedAccept.setTextColor(MarshallTheme.COL_INK);
+        btnSpeedAccept.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.COL_OK, MarshallTheme.COL_OK, 7, 1));
+        btnSpeedAccept.setPadding(dp(10), dp(5), dp(10), dp(5));
+        btnSpeedAccept.setMinimumHeight(0);
+        btnSpeedAccept.setMinHeight(0);
+        btnSpeedAccept.setOnClickListener(v -> {
+            if (suggestedBpm > 0) {
+                setBpm(suggestedBpm);
+                consecutiveCleanRounds = 0;
+                speedSuggestBar.setVisibility(View.GONE);
+                tvMsg.setText("¡Vamos a " + bpm + " BPM! Mantén la mano relajada.");
+                persistSession();
+            }
+        });
+        speedSuggestBar.addView(btnSpeedAccept);
+        leftBlock.addView(speedSuggestBar, lpMatchWrap(0, dp(2), 0, dp(5)));
 
         seqFlow = new FlowLayout(this, dp(5), dp(5));
-        leftBlock.addView(seqFlow, lpMatchWrap(0, dp(2), 0, dp(6)));
+        leftBlock.addView(seqFlow, lpMatchWrap(0, dp(2), 0, dp(5)));
 
         tvStat = new TextView(this);
         tvStat.setTextColor(MarshallTheme.COL_MUTED);
         tvStat.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         leftBlock.addView(tvStat, lpMatchWrap(dp(4), dp(2), dp(4), dp(6)));
 
-        // Daily practice card (Marshall chassis style)
+        // Daily practice card (2-level habit goal: 2 min saves streak, 5/10/15 completes goal)
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(MarshallTheme.createChassisPanel(this, 12));
@@ -590,6 +852,7 @@ public class MainActivity extends AppCompatActivity {
 
         LinearLayout pt = new LinearLayout(this);
         pt.setOrientation(LinearLayout.HORIZONTAL);
+        pt.setGravity(Gravity.CENTER_VERTICAL);
         TextView tvTitleToday = new TextView(this);
         tvTitleToday.setText("PRÁCTICA DE HOY");
         tvTitleToday.setTextColor(MarshallTheme.COL_GOLD_BRIGHT);
@@ -599,7 +862,7 @@ public class MainActivity extends AppCompatActivity {
         pt.addView(tvTitleToday, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         tvTodayTime = new TextView(this);
-        tvTodayTime.setText("0:00 / 15:00");
+        tvTodayTime.setText("0:00 / 10:00");
         tvTodayTime.setTextColor(MarshallTheme.COL_CREAM);
         tvTodayTime.setTypeface(null, Typeface.BOLD);
         tvTodayTime.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
@@ -618,10 +881,46 @@ public class MainActivity extends AppCompatActivity {
         tvStreak.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         card.addView(tvStreak, lpMatchWrap(0, dp(6), 0, dp(6)));
 
+        // Selectable daily goal chips (5 / 10 / 15 min)
+        LinearLayout goalRow = new LinearLayout(this);
+        goalRow.setOrientation(LinearLayout.HORIZONTAL);
+        goalRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView gLbl = makeHintText();
+        gLbl.setText("Meta: ");
+        goalRow.addView(gLbl);
+        btnGoal5 = makeGoalChip(5);
+        btnGoal10 = makeGoalChip(10);
+        btnGoal15 = makeGoalChip(15);
+        goalRow.addView(btnGoal5);
+        goalRow.addView(btnGoal10);
+        goalRow.addView(btnGoal15);
+        card.addView(goalRow, lpMatchWrap(0, 0, 0, dp(6)));
+
         daysFlow = new FlowLayout(this, dp(4), dp(4));
         card.addView(daysFlow, lpMatchWrap(0, 0, 0, 0));
 
         leftBlock.addView(card, lpMatchWrap(0, dp(2), 0, dp(6)));
+    }
+
+    private Button makeGoalChip(int mins) {
+        Button b = new Button(this);
+        b.setText(mins + " min");
+        b.setAllCaps(false);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        b.setTypeface(null, Typeface.BOLD);
+        b.setPadding(dp(8), dp(3), dp(8), dp(3));
+        b.setMinimumHeight(0);
+        b.setMinHeight(0);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.leftMargin = dp(6);
+        b.setLayoutParams(lp);
+        b.setOnClickListener(v -> {
+            tracker.setGoalMinutes(mins);
+            persistSession();
+            showProgress();
+        });
+        return b;
     }
 
     private void buildPanelBlock() {
@@ -632,10 +931,10 @@ public class MainActivity extends AppCompatActivity {
         panelBlock.setLayoutParams(lpMatchWrap(0, dp(6), 0, dp(8)));
 
         // Signature Brushed Gold Marshall Plexi BPM Faceplate
-        LinearLayout plexiPlate = new LinearLayout(this);
-        plexiPlate.setOrientation(LinearLayout.VERTICAL);
-        plexiPlate.setBackground(MarshallTheme.createPlexiGoldPanel(this, 10));
-        plexiPlate.setPadding(dp(10), dp(10), dp(10), dp(8));
+        LinearLayout plexi = new LinearLayout(this);
+        plexi.setOrientation(LinearLayout.VERTICAL);
+        plexi.setBackground(MarshallTheme.createPlexiGoldPanel(this, 10));
+        plexi.setPadding(dp(10), dp(10), dp(10), dp(8));
 
         LinearLayout bpmRow = new LinearLayout(this);
         bpmRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -650,7 +949,7 @@ public class MainActivity extends AppCompatActivity {
         bpmCenter.setPadding(dp(16), 0, dp(16), 0);
 
         tvBpmVal = new TextView(this);
-        tvBpmVal.setText("80");
+        tvBpmVal.setText(String.valueOf(bpm));
         tvBpmVal.setTextColor(MarshallTheme.COL_INK);
         tvBpmVal.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
         tvBpmVal.setTextSize(TypedValue.COMPLEX_UNIT_SP, 38);
@@ -674,13 +973,16 @@ public class MainActivity extends AppCompatActivity {
         bpmRow.addView(bpmCenter);
         bpmRow.addView(btnPlus, new LinearLayout.LayoutParams(dp(46), dp(46)));
         bpmRow.addView(pulseDot, pulseLp);
-        plexiPlate.addView(bpmRow, lpMatchWrap(0, 0, 0, dp(4)));
+        plexi.addView(bpmRow, lpMatchWrap(0, 0, 0, dp(4)));
 
-        // BPM SeekBar on Plexi plate
         sbBpm = makeSeekBar(180, bpm - 40, MarshallTheme.COL_INK, Color.parseColor("#6E541A"));
-        sbBpm.setOnSeekBarChangeListener(simpleSeek(p -> setBpm(40 + p)));
-        plexiPlate.addView(sbBpm, lpMatchWrap(0, dp(2), 0, 0));
+        sbBpm.setOnSeekBarChangeListener(simpleSeek(p -> {
+            setBpm(40 + p);
+            persistSession();
+        }));
+        plexi.addView(sbBpm, lpMatchWrap(0, dp(2), 0, 0));
 
+        plexiPlate = plexi;
         panelBlock.addView(plexiPlate, lpMatchWrap(0, 0, 0, dp(10)));
 
         // Subdivisions + Position slider / Prev-Next
@@ -718,34 +1020,54 @@ public class MainActivity extends AppCompatActivity {
         addWeighted(subPosRow, lPnWrap, 1f, 0, 0, 0, 0);
 
         panelBlock.addView(subPosRow, lpMatchWrap(0, 0, 0, dp(10)));
-        setSpinnerListener(spSub, idx -> sub = idx + 1);
+        setSpinnerListener(spSub, idx -> {
+            sub = idx + 1;
+            persistSession();
+        });
 
-        // Main Action Buttons: Metrónomo & Practicar
+        // Main Action Buttons: Metrónomo / Practicar
         LinearLayout actRow = new LinearLayout(this);
         actRow.setOrientation(LinearLayout.HORIZONTAL);
         btnMetro = makeActionButton("Metrónomo", false, () -> {
-            if (running && !practicing) stopEngine(false);
+            if (running && !practicing && !waitMode) stopEngine(false);
             else requestStart(false);
         });
         btnPrac = makeActionButton("Practicar", true, () -> {
-            if (running && practicing) stopEngine(false);
-            else requestStart(true);
+            if (running && practicing && !waitMode) stopEngine(false);
+            else handlePracticeTap();
         });
         addWeighted(actRow, btnMetro, 1f, 0, 0, dp(8), 0);
         addWeighted(actRow, btnPrac, 1f, 0, 0, 0, 0);
-        panelBlock.addView(actRow, lpMatchWrap(0, 0, 0, dp(8)));
+        panelBlock.addView(actRow, lpMatchWrap(0, 0, 0, dp(6)));
 
-        // Always-visible Sound & Headphones Chips across ALL sections
+        // Dedicated "Espera mi nota" button (no metronome pressure)
+        btnWait = new Button(this);
+        btnWait.setText("Espera mi nota (sin metrónomo)");
+        btnWait.setAllCaps(false);
+        btnWait.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        btnWait.setTypeface(null, Typeface.BOLD);
+        btnWait.setTextColor(MarshallTheme.COL_GOLD_BRIGHT);
+        btnWait.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.COL_CHASSIS_DEEP, MarshallTheme.COL_GOLD, 10, 1));
+        btnWait.setPadding(dp(8), dp(11), dp(8), dp(11));
+        btnWait.setOnClickListener(v -> {
+            if (running && waitMode) stopEngine(false);
+            else startWaitMode();
+        });
+        panelBlock.addView(btnWait, lpMatchWrap(0, 0, 0, dp(8)));
+
+        // Always-visible Sound & Headphones Chips
         LinearLayout chipRow = new LinearLayout(this);
         chipRow.setOrientation(LinearLayout.HORIZONTAL);
         chipGuide = makeChipButton("", guideOn, () -> {
             guideOn = !guideOn;
             updateGuideChipLabel();
+            persistSession();
             if (guideOn && running) preloadAudio();
         });
         chipHp = makeChipButton("Audífonos: no", headphones, () -> {
             headphones = !headphones;
             styleChip(chipHp, headphones, "Audífonos");
+            persistSession();
         });
         addWeighted(chipRow, chipGuide, 1.15f, 0, 0, dp(8), 0);
         addWeighted(chipRow, chipHp, 0.85f, 0, 0, 0, 0);
@@ -802,7 +1124,7 @@ public class MainActivity extends AppCompatActivity {
         panelBlock.addView(tvHeard, lpMatchWrap(0, dp(4), 0, dp(2)));
 
         tvMsg = makeHintText();
-        tvMsg.setText("Usa audífonos para que el clic y el sonido no entren al micrófono.");
+        tvMsg.setText("Toca cualquier nota del mástil para escuchar cómo suena.");
         tvMsg.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         panelBlock.addView(tvMsg, lpMatchWrap(0, dp(2), 0, dp(6)));
 
@@ -829,6 +1151,7 @@ public class MainActivity extends AppCompatActivity {
         settingsBody.addView(wrapLabeled("SONIDO DE LA GUITARRA", spTimbre), lpMatchWrap(0, dp(4), 0, dp(8)));
         setSpinnerListener(spTimbre, idx -> {
             timbre = TM_VALUES[idx];
+            persistSession();
             if (running) preloadAudio();
         });
 
@@ -853,12 +1176,12 @@ public class MainActivity extends AppCompatActivity {
         settingsBody.addView(sbVolBacking, lpMatchWrap(0, dp(2), 0, dp(8)));
 
         tvLatVal = makeHintText();
-        tvLatVal.setText("Compensación de latencia: 90 ms");
+        tvLatVal.setText("Ajuste de retraso del micrófono: 90 ms");
         settingsBody.addView(tvLatVal);
         sbLat = makeSeekBar(250, 90, MarshallTheme.COL_GOLD_BRIGHT, MarshallTheme.COL_LINE);
         sbLat.setOnSeekBarChangeListener(simpleSeek(p -> {
             latMs = p;
-            tvLatVal.setText("Compensación de latencia: " + p + " ms");
+            tvLatVal.setText("Ajuste de retraso del micrófono: " + p + " ms");
         }));
         settingsBody.addView(sbLat, lpMatchWrap(0, dp(2), 0, dp(8)));
 
@@ -866,15 +1189,18 @@ public class MainActivity extends AppCompatActivity {
             clickOn = !clickOn;
             btnClick.setText("Clic del metrónomo: " + (clickOn ? "sí" : "no"));
         });
-        btnLabels = makeSettingsToggle("Etiquetas en el mástil: dedos", () -> {
+        btnLabels = makeSettingsToggle("Etiquetas en el mástil: " + (showFingers ? "dedos" : "notas"), () -> {
             showFingers = !showFingers;
             btnLabels.setText("Etiquetas en el mástil: " + (showFingers ? "dedos" : "notas"));
+            persistSession();
             lastSig = "";
             if (!running) refresh();
         });
-        btnNames = makeSettingsToggle("Nombres: C D E / Do Re Mi", () -> {
+        btnNames = makeSettingsToggle("Nombres: " + (spanishNames ? "Do Re Mi" : "C D E"), () -> {
             spanishNames = !spanishNames;
+            btnNames.setText("Nombres: " + (spanishNames ? "Do Re Mi" : "C D E"));
             populateSelectors();
+            persistSession();
             lastSig = "";
             if (!running) refresh();
         });
@@ -897,6 +1223,346 @@ public class MainActivity extends AppCompatActivity {
         settingsBody.addView(btnNames, lpMatchWrap(0, dp(4), 0, dp(4)));
         settingsBody.addView(btnReset, lpMatchWrap(0, dp(4), 0, dp(4)));
         panelBlock.addView(settingsBody, lpMatchWrap(0, 0, 0, 0));
+    }
+
+    // ---------- Fretboard Tap (Play Note + Move Position) ----------
+
+    private void onFretboardTap(int stringIdx, int fret) {
+        // Play the tapped note immediately so the guitar sounds while exploring!
+        int midi = MusicTheory.OPEN[stringIdx] + fret;
+        audio.start();
+        audio.scheduleNote(midi, audio.getCurrentTimeSec() + 0.01, 0.9, Math.max(0.45f, volGuide * 0.85f), 0f, timbre);
+
+        if (waitMode && running) {
+            // In noisy rooms, tapping the target note on screen advances too
+            if (curBundle != null && waitIdx < curBundle.seq.size()) {
+                MusicTheory.NotePos target = curBundle.seq.get(waitIdx);
+                if (target.stringIdx == stringIdx && target.fret == fret) {
+                    advanceWaitNote(false);
+                }
+            }
+            return;
+        }
+
+        changeKeepingState(() -> {
+            if ("esc".equals(mode)) {
+                int[] res = octave3Str
+                        ? MusicTheory.pickOctaveAt(curIv(), root, stringIdx, fret)
+                        : MusicTheory.pickAt(curIv(), root, stringIdx, fret);
+                selS = res[0];
+                selJ = res[1];
+            } else if ("prg".equals(mode)) {
+                area = Math.max(1, fret);
+            } else {
+                pos = Math.max(0, Math.min(MusicTheory.FR - MusicTheory.W + 1, fret - 2));
+            }
+        });
+    }
+
+    // ---------- P0 Smart Conflict Resolver on "Practicar" ----------
+
+    private void handlePracticeTap() {
+        if (isLoud() && !headphones) {
+            String msg = "Tienes activado el sonido guía/base sin audífonos. Si usas el altavoz, el micrófono escuchará la propia app.";
+            new AlertDialog.Builder(this)
+                    .setTitle("¿Cómo quieres practicar?")
+                    .setMessage(msg)
+                    .setPositiveButton("Llevo audífonos (evaluar)", (d, w) -> {
+                        headphones = true;
+                        styleChip(chipHp, true, "Audífonos");
+                        persistSession();
+                        requestStart(true);
+                    })
+                    .setNeutralButton("Altavoz (solo guía)", (d, w) -> startSessionInternal(true, false))
+                    .setNegativeButton("Sin guía (evaluar)", (d, w) -> {
+                        guideOn = false;
+                        if ("prg".equals(mode)) {
+                            backingOn = false;
+                            styleChip(chipBase, false, "Base");
+                        }
+                        updateGuideChipLabel();
+                        persistSession();
+                        requestStart(true);
+                    })
+                    .show();
+            return;
+        }
+        requestStart(true);
+    }
+
+    // ---------- "Espera mi nota" Mode (Zero-Stress Learning) ----------
+
+    private void startWaitMode() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                == PackageManager.PERMISSION_GRANTED) {
+            startWaitModeInternal(true);
+        } else {
+            pendingWaitLaunch = true;
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO);
+        }
+    }
+
+    private void startWaitModeInternal(boolean hasMicPermission) {
+        stopEngine(true);
+        curBundle = buildAll();
+        if (curBundle == null || curBundle.seq.size() < 2) return;
+
+        audio.start();
+        audio.newSession();
+        preloadAudio();
+
+        waitMode = true;
+        practicing = true;
+        running = true;
+        waitIdx = 0;
+        waitStableMidi = -1;
+        waitStableCount = 0;
+        waitAdvancePending = false;
+        waitResults.clear();
+        speedSuggestBar.setVisibility(View.GONE);
+
+        micOK = hasMicPermission && pitchDetector.start();
+        updateActionButtons();
+        showCurrentWaitNote();
+
+        tvMsg.setText(micOK
+                ? "Toca la nota resaltada a tu ritmo. Si hay ruido, toca la nota en el mástil o pulsa «Saltar»."
+                : "Sin micrófono: toca cada nota del mástil o usa «Saltar» para recorrer la figura.");
+
+        lastTrackMs = System.currentTimeMillis();
+        uiHandler.post(loopRunnable);
+        uiHandler.postDelayed(trackRunnable, 1000);
+    }
+
+    private void showCurrentWaitNote() {
+        if (curBundle == null || curBundle.seq.isEmpty()) return;
+        MusicTheory.NotePos q = curBundle.seq.get(waitIdx);
+        int nextK = (waitIdx + 1) % curBundle.seq.size();
+        fretboardView.setState(curBundle, pos, waitIdx, nextK, waitResults, showFingers, spanishNames, zoomFretboard);
+        drawSeqStrip(waitIdx, waitResults);
+
+        SpannableStringBuilder nowTxt = new SpannableStringBuilder();
+        appendStyled(nowTxt, MusicTheory.noteName(q.midi, spanishNames) + "  ", MarshallTheme.COL_GOLD_BRIGHT, 1.95f, true);
+        nowTxt.append("cuerda ").append(String.valueOf(6 - q.stringIdx))
+                .append(" · traste ").append(String.valueOf(q.fret));
+        if (q.finger > 0 && curBundle.pattern != null) {
+            nowTxt.append(" · dedo ").append(String.valueOf(q.finger));
+        }
+        tvNow.setText(nowTxt);
+        tvStat.setText("Espera mi nota · paso " + (waitIdx + 1) + " de " + curBundle.seq.size());
+
+        // Optionally play gentle reference note when moving to next step
+        if (guideOn) {
+            audio.scheduleNote(q.midi, audio.getCurrentTimeSec() + 0.02, 0.55, volGuide * 0.65f, 0f, timbre);
+        }
+    }
+
+    private void advanceWaitNote(boolean skipped) {
+        if (!waitMode || curBundle == null || curBundle.seq.isEmpty()) return;
+        waitResults.put(waitIdx, skipped ? "early" : "ok");
+        waitIdx++;
+        waitStableMidi = -1;
+        waitStableCount = 0;
+        waitAdvancePending = false;
+
+        if (waitIdx >= curBundle.seq.size()) {
+            waitIdx = 0;
+            waitResults.clear();
+            tvStat.setText("¡Vuelta completa! Repite o pasa a «Practicar» con metrónomo.");
+        }
+        showCurrentWaitNote();
+    }
+
+    private void tickWaitMode() {
+        if (waitAdvancePending) {
+            if (System.currentTimeMillis() >= waitAdvanceAtMs) {
+                advanceWaitNote(false);
+            }
+            return;
+        }
+        if (!micOK || curBundle == null || curBundle.seq.isEmpty()) return;
+
+        PitchDetector.PitchResult pr = pitchDetector.getLatestPitch();
+        tvHeard.setText("Escucho: " + (pr.valid ? MusicTheory.noteName(pr.midi, spanishNames) : "—"));
+        if (!pr.valid) {
+            waitStableCount = 0;
+            return;
+        }
+
+        if (pr.midi == waitStableMidi) {
+            waitStableCount++;
+        } else {
+            waitStableMidi = pr.midi;
+            waitStableCount = 1;
+        }
+
+        if (waitStableCount >= 2) {
+            MusicTheory.NotePos target = curBundle.seq.get(waitIdx);
+            boolean match = pr.midi == target.midi || Math.abs(pr.midi - target.midi) == 12;
+            if (match) {
+                waitResults.put(waitIdx, "ok");
+                fretboardView.setState(curBundle, pos, waitIdx, (waitIdx + 1) % curBundle.seq.size(),
+                        waitResults, showFingers, spanishNames, zoomFretboard);
+                waitAdvancePending = true;
+                waitAdvanceAtMs = System.currentTimeMillis() + 180;
+            }
+        }
+    }
+
+    // ---------- Mini Native Tuner Dialog ----------
+
+    private void openTuner() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                == PackageManager.PERMISSION_GRANTED) {
+            showTunerDialog();
+        } else {
+            pendingTunerLaunch = true;
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO);
+        }
+    }
+
+    private void showTunerDialog() {
+        if (running) stopEngine(false);
+        closeTunerDialog();
+
+        if (!pitchDetector.start()) {
+            tvMsg.setText("No pude abrir el micrófono para el afinador.");
+            return;
+        }
+
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        box.setBackground(MarshallTheme.createChassisPanel(this, 12));
+        box.setPadding(dp(18), dp(18), dp(18), dp(16));
+
+        TextView hint = new TextView(this);
+        hint.setText("Toca una cuerda al aire:  6E · 5A · 4D · 3G · 2B · 1e");
+        hint.setTextColor(MarshallTheme.COL_GOLD);
+        hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        hint.setGravity(Gravity.CENTER);
+        box.addView(hint, lpMatchWrap(0, 0, 0, dp(12)));
+
+        tunerNoteTv = new TextView(this);
+        tunerNoteTv.setText("—");
+        tunerNoteTv.setTextColor(MarshallTheme.COL_GOLD_BRIGHT);
+        tunerNoteTv.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+        tunerNoteTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 56);
+        tunerNoteTv.setGravity(Gravity.CENTER);
+        box.addView(tunerNoteTv);
+
+        tunerFreqTv = new TextView(this);
+        tunerFreqTv.setText("Esperando sonido…");
+        tunerFreqTv.setTextColor(MarshallTheme.COL_MUTED);
+        tunerFreqTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        tunerFreqTv.setGravity(Gravity.CENTER);
+        box.addView(tunerFreqTv, lpMatchWrap(0, 0, 0, dp(12)));
+
+        // Visual cents bar (-50 .. 0 .. +50)
+        FrameLayout track = new FrameLayout(this);
+        track.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.COL_CHASSIS_DEEP, MarshallTheme.COL_GOLD_DARK, 8, 1));
+        View centerLine = new View(this);
+        centerLine.setBackgroundColor(MarshallTheme.COL_OK);
+        FrameLayout.LayoutParams cLp = new FrameLayout.LayoutParams(dp(3), dp(22));
+        cLp.gravity = Gravity.CENTER;
+        track.addView(centerLine, cLp);
+
+        tunerIndicator = new View(this);
+        tunerIndicator.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.COL_GOLD_BRIGHT, MarshallTheme.COL_INK, 7, 1));
+        FrameLayout.LayoutParams iLp = new FrameLayout.LayoutParams(dp(14), dp(14));
+        iLp.gravity = Gravity.CENTER;
+        track.addView(tunerIndicator, iLp);
+        box.addView(track, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(24)));
+
+        tunerStatusTv = new TextView(this);
+        tunerStatusTv.setText(" ");
+        tunerStatusTv.setTextColor(MarshallTheme.COL_CREAM);
+        tunerStatusTv.setTypeface(null, Typeface.BOLD);
+        tunerStatusTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        tunerStatusTv.setGravity(Gravity.CENTER);
+        box.addView(tunerStatusTv, lpMatchWrap(0, dp(10), 0, dp(4)));
+
+        // Playable reference string buttons
+        LinearLayout refRow = new LinearLayout(this);
+        refRow.setOrientation(LinearLayout.HORIZONTAL);
+        String[] refLabels = {"E", "A", "D", "G", "B", "e"};
+        for (int i = 0; i < 6; i++) {
+            final int strMidi = MusicTheory.OPEN[i];
+            Button sb = new Button(this);
+            sb.setText(refLabels[i]);
+            sb.setAllCaps(false);
+            sb.setTextColor(MarshallTheme.COL_CREAM);
+            sb.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            sb.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.COL_CHASSIS_DEEP, MarshallTheme.COL_LINE, 7, 1));
+            sb.setPadding(0, dp(6), 0, dp(6));
+            sb.setMinimumHeight(0);
+            sb.setMinHeight(0);
+            sb.setOnClickListener(v -> {
+                audio.start();
+                audio.scheduleNote(strMidi, audio.getCurrentTimeSec() + 0.01, 1.4, 0.7f, 0f, timbre);
+            });
+            addWeighted(refRow, sb, 1f, dp(2), 0, dp(2), 0);
+        }
+        box.addView(refRow, lpMatchWrap(0, dp(8), 0, 0));
+
+        tunerDialog = new AlertDialog.Builder(this)
+                .setTitle("Afinador de guitarra")
+                .setView(box)
+                .setPositiveButton("Listo", (d, w) -> closeTunerDialog())
+                .setOnCancelListener(d -> closeTunerDialog())
+                .create();
+        tunerDialog.show();
+
+        tunerActive = true;
+        uiHandler.post(tunerRunnable);
+    }
+
+    private void updateTunerUi() {
+        if (!tunerActive || tunerNoteTv == null || tunerFreqTv == null || tunerStatusTv == null || tunerIndicator == null) {
+            return;
+        }
+        PitchDetector.PitchResult pr = pitchDetector.getLatestPitch();
+        if (!pr.valid) {
+            tunerFreqTv.setText("Esperando sonido…");
+            tunerStatusTv.setText(" ");
+            return;
+        }
+        tunerNoteTv.setText(MusicTheory.noteName(pr.midi, spanishNames));
+        tunerFreqTv.setText(String.format(Locale.US, "%.1f Hz (%+.0f cents)", pr.freq, pr.cents));
+
+        float clamped = Math.max(-50f, Math.min(50f, pr.cents));
+        View parent = (View) tunerIndicator.getParent();
+        float maxShift = Math.max(0f, (parent.getWidth() - tunerIndicator.getWidth()) * 0.45f);
+        tunerIndicator.setTranslationX((clamped / 50f) * maxShift);
+
+        if (Math.abs(pr.cents) <= 6f) {
+            tunerStatusTv.setText("AFINADO ✓");
+            tunerStatusTv.setTextColor(MarshallTheme.COL_OK);
+            tunerIndicator.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.COL_OK, MarshallTheme.COL_INK, 7, 1));
+        } else if (pr.cents < 0f) {
+            tunerStatusTv.setText("↑ Sube un poco (grave)");
+            tunerStatusTv.setTextColor(MarshallTheme.COL_WARN);
+            tunerIndicator.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.COL_WARN, MarshallTheme.COL_INK, 7, 1));
+        } else {
+            tunerStatusTv.setText("↓ Baja un poco (aguda)");
+            tunerStatusTv.setTextColor(MarshallTheme.COL_ERR);
+            tunerIndicator.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.COL_ERR, MarshallTheme.COL_INK, 7, 1));
+        }
+    }
+
+    private void closeTunerDialog() {
+        tunerActive = false;
+        uiHandler.removeCallbacks(tunerRunnable);
+        if (tunerDialog != null) {
+            try {
+                tunerDialog.dismiss();
+            } catch (Exception ignored) {
+            }
+            tunerDialog = null;
+        }
+        if (!running) {
+            pitchDetector.stop();
+        }
     }
 
     // ---------- Widget Builders ----------
@@ -1038,6 +1704,14 @@ public class MainActivity extends AppCompatActivity {
         styleChip(chipGuide, guideOn, label);
     }
 
+    private void updateZoomButton() {
+        btnZoom.setText(zoomFretboard ? "Zoom: sí" : "Zoom: no");
+        btnZoom.setBackground(MarshallTheme.roundedBox(this,
+                zoomFretboard ? MarshallTheme.COL_GOLD : MarshallTheme.COL_CHASSIS_DEEP,
+                MarshallTheme.COL_GOLD, 7, 1));
+        btnZoom.setTextColor(zoomFretboard ? MarshallTheme.COL_INK : MarshallTheme.COL_GOLD_BRIGHT);
+    }
+
     private Button makeSettingsToggle(String text, Runnable onClick) {
         Button b = new Button(this);
         b.setText(text);
@@ -1094,8 +1768,20 @@ public class MainActivity extends AppCompatActivity {
 
     private void syncSpinner(Spinner sp, int idx) {
         updatingUi = true;
-        sp.setSelection(idx, false);
+        if (idx >= 0 && sp.getAdapter() != null && idx < sp.getAdapter().getCount()) {
+            sp.setSelection(idx, false);
+        }
         updatingUi = false;
+    }
+
+    private static boolean containsInt(int[] arr, int v) {
+        for (int x : arr) if (x == v) return true;
+        return false;
+    }
+
+    private static int indexOfInt(int[] arr, int v) {
+        for (int i = 0; i < arr.length; i++) if (arr[i] == v) return i;
+        return 0;
     }
 
     private interface IntConsumer {
@@ -1147,24 +1833,35 @@ public class MainActivity extends AppCompatActivity {
     private void populateSelectors() {
         setSpinnerItems(spRoot, spanishNames ? MusicTheory.ES : MusicTheory.ABC, root);
 
-        String[] scaleNames = new String[MusicTheory.SCALES.length];
-        for (int i = 0; i < MusicTheory.SCALES.length; i++) {
-            scaleNames[i] = MusicTheory.SCALES[i].name;
+        if (beginnerMode) {
+            activeScaleIds = BEGINNER_SCALES;
+            activeProgIds = BEGINNER_PROGS;
+        } else {
+            activeScaleIds = new int[MusicTheory.SCALES.length];
+            for (int i = 0; i < activeScaleIds.length; i++) activeScaleIds[i] = i;
+            activeProgIds = new int[MusicTheory.PROGRESSIONS.length];
+            for (int i = 0; i < activeProgIds.length; i++) activeProgIds[i] = i;
         }
-        setSpinnerItems(spScale, scaleNames, scaleIdx);
-        setSpinnerItems(spScale2, scaleNames, scaleIdx);
+
+        String[] scaleNames = new String[activeScaleIds.length];
+        for (int i = 0; i < activeScaleIds.length; i++) {
+            scaleNames[i] = MusicTheory.SCALES[activeScaleIds[i]].name;
+        }
+        int scPos = indexOfInt(activeScaleIds, scaleIdx);
+        setSpinnerItems(spScale, scaleNames, scPos);
+        setSpinnerItems(spScale2, scaleNames, scPos);
+
+        String[] progNames = new String[activeProgIds.length];
+        for (int i = 0; i < activeProgIds.length; i++) {
+            progNames[i] = MusicTheory.PROGRESSIONS[activeProgIds[i]].name;
+        }
+        setSpinnerItems(spProg, progNames, indexOfInt(activeProgIds, progIdx));
 
         String[] chordNames = new String[MusicTheory.CHORDS.length];
         for (int i = 0; i < MusicTheory.CHORDS.length; i++) {
             chordNames[i] = MusicTheory.CHORDS[i].name;
         }
         setSpinnerItems(spChord, chordNames, chordIdx);
-
-        String[] progNames = new String[MusicTheory.PROGRESSIONS.length];
-        for (int i = 0; i < MusicTheory.PROGRESSIONS.length; i++) {
-            progNames[i] = MusicTheory.PROGRESSIONS[i].name;
-        }
-        setSpinnerItems(spProg, progNames, progIdx);
 
         String[] styleNames = new String[MusicTheory.STYLES.length];
         for (int i = 0; i < MusicTheory.STYLES.length; i++) {
@@ -1194,6 +1891,23 @@ public class MainActivity extends AppCompatActivity {
         setSpinnerItems(spPbr, new String[]{"1", "2", "4"}, pbr == 2 ? 1 : (pbr == 4 ? 2 : 0));
         setSpinnerItems(spTimbre, new String[]{"Acústica de acero", "Eléctrica limpia", "Eléctrica saturada"},
                 "el".equals(timbre) ? 1 : ("sat".equals(timbre) ? 2 : 0));
+
+        updateLevelButton();
+        updateZoomButton();
+    }
+
+    private void syncScaleSpinners() {
+        int scPos = indexOfInt(activeScaleIds, scaleIdx);
+        syncSpinner(spScale, scPos);
+        syncSpinner(spScale2, scPos);
+    }
+
+    private void updateLevelButton() {
+        btnLevel.setText(beginnerMode ? "Nivel: Fácil" : "Nivel: Pro");
+        btnLevel.setBackground(MarshallTheme.roundedBox(this,
+                beginnerMode ? Color.parseColor("#1D3022") : MarshallTheme.COL_CHASSIS_DEEP,
+                beginnerMode ? MarshallTheme.COL_OK : MarshallTheme.COL_GOLD, 9, 1));
+        btnLevel.setTextColor(beginnerMode ? MarshallTheme.COL_OK : MarshallTheme.COL_GOLD_BRIGHT);
     }
 
     private int[] curIv() {
@@ -1255,8 +1969,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void setScaleIdx(int idx) {
         scaleIdx = idx;
-        syncSpinner(spScale, idx);
-        syncSpinner(spScale2, idx);
+        syncScaleSpinners();
         defSel();
         onParamChanged();
     }
@@ -1284,7 +1997,7 @@ public class MainActivity extends AppCompatActivity {
         sbBpm.setProgress(bpm - 40);
         updatingUi = false;
         tvBpmVal.setText(String.valueOf(bpm));
-        if (running && !practicing && !"prg".equals(mode)) {
+        if (running && !practicing && !waitMode && !"prg".equals(mode)) {
             tvNow.setText("Metrónomo a " + bpm + " BPM");
         }
     }
@@ -1311,17 +2024,22 @@ public class MainActivity extends AppCompatActivity {
         lPnWrap.setVisibility(isArp ? View.GONE : View.VISIBLE);
         backingBox.setVisibility(isPrg ? View.VISIBLE : View.GONE);
         pstripFlow.setVisibility(isPrg ? View.VISIBLE : View.GONE);
+        plexiPlate.setVisibility(beginnerMode && waitMode ? View.GONE : View.VISIBLE);
 
         if (isArp || isPrgArp) {
             tvHint.setText(MusicTheory.STYLES[styleIdx].desc + " Toca el mástil para mover la zona.");
         }
         updateGuideChipLabel();
         updateActionButtons();
+        updateLevelButton();
     }
 
     private void updateActionButtons() {
-        btnMetro.setText(running && !practicing ? "Detener" : ("prg".equals(mode) ? "Solo base" : "Metrónomo"));
-        btnPrac.setText(running && practicing ? "Detener" : "Practicar");
+        btnMetro.setText(running && !practicing && !waitMode ? "Detener" : ("prg".equals(mode) ? "Solo base" : "Metrónomo"));
+        btnPrac.setText(running && practicing && !waitMode ? "Detener" : "Practicar");
+        btnWait.setText(running && waitMode ? "Detener «Espera mi nota»" : "Espera mi nota (sin metrónomo)");
+        btnSkipWait.setVisibility(running && waitMode ? View.VISIBLE : View.GONE);
+        btnQuickStart.setText(running ? "■ Detener práctica" : "▶ Retomar (2 min)");
         powerJewel.setBackground(MarshallTheme.createJewelLamp(
                 this,
                 running ? MarshallTheme.COL_JEWEL_RED : MarshallTheme.COL_JEWEL_DARK,
@@ -1331,17 +2049,24 @@ public class MainActivity extends AppCompatActivity {
 
     private void onParamChanged() {
         if (running) stopEngine(true);
+        speedSuggestBar.setVisibility(View.GONE);
+        consecutiveCleanRounds = 0;
+        lastEvaluatedRound = -1;
         updateActionButtons();
         refresh();
+        persistSession();
     }
 
     private void changeKeepingState(Runnable fn) {
-        int was = running ? (practicing ? 2 : 1) : 0;
+        int was = running ? (waitMode ? 3 : (practicing ? 2 : 1)) : 0;
         if (running) stopEngine(true);
         fn.run();
         updateActionButtons();
         refresh();
-        if (was != 0) requestStart(was == 2);
+        persistSession();
+        if (was == 3) startWaitMode();
+        else if (was == 2) requestStart(true);
+        else if (was == 1) requestStart(false);
     }
 
     private void refresh() {
@@ -1355,41 +2080,42 @@ public class MainActivity extends AppCompatActivity {
         if ("esc".equals(mode) && curBundle.pattern != null) {
             MusicTheory.Pattern p = curBundle.pattern;
             if (p.octave3Str) {
-                int loNum = 6 - p.minStr;
-                int hiNum = 6 - p.maxStr;
-                tvPosInfo.setText("Octava a octava (cuerdas " + loNum + "ª–" + hiNum + "ª) · tónica "
-                        + MusicTheory.noteName(root, spanishNames) + " · trastes " + p.minF + "–" + p.maxF
-                        + ". Toca el mástil o usa ◀ ▶ para cambiar de octava.");
+                tvPosInfo.setText("Octava " + (6 - p.minStr) + "ª–" + (6 - p.maxStr) + "ª · trastes " + p.minF + "–" + p.maxF);
             } else {
                 int[] iv = curIv();
-                tvPosInfo.setText("Posición desde " + MusicTheory.noteName(root + iv[p.s], spanishNames)
-                        + " (grado " + (p.s + 1) + " de " + iv.length + ") · trastes " + p.minF + "–" + p.maxF
-                        + ". Toca el mástil para cambiar de posición.");
+                tvPosInfo.setText("Desde " + MusicTheory.noteName(root + iv[p.s], spanishNames)
+                        + " (grado " + (p.s + 1) + ") · trastes " + p.minF + "–" + p.maxF);
             }
         } else if ("prg".equals(mode)) {
             if ("modo_fijo".equals(pracType)) {
-                tvPosInfo.setText("Modos en la misma figura (traste ~" + area
-                        + "): mantienes el bloque y cambia la tónica resaltada en cada acorde.");
+                tvPosInfo.setText("Misma figura (~traste " + area + ") · cambia tónica por acorde");
             } else if ("modo_pos".equals(pracType)) {
-                tvPosInfo.setText("Modos en varias posiciones (énfasis en la tónica): cada acorde mueve la figura para empezar en su tónica.");
+                tvPosInfo.setText("Varias posiciones · énfasis en tónica del acorde");
             } else {
-                tvPosInfo.setText("Zona de práctica: alrededor del traste " + area
-                        + ". Toca el mástil para moverla (◀ ▶ la mueven 3 trastes).");
+                tvPosInfo.setText("Zona ~traste " + area + " · toca el mástil para mover");
             }
             lastCi = -2;
             drawProgStrip(-1);
         }
 
-        fretboardView.setState(curBundle, pos, -1, -1, null, showFingers, spanishNames);
+        int best = tracker.getBestBpm(currentRecordKey());
+        if (best > 0) {
+            tvRecordBadge.setVisibility(View.VISIBLE);
+            tvRecordBadge.setText("★ Récord limpio: " + best + " BPM");
+        } else {
+            tvRecordBadge.setVisibility(View.GONE);
+        }
+
+        fretboardView.setState(curBundle, pos, -1, -1, null, showFingers, spanishNames, zoomFretboard);
         drawSeqStrip(-1, null);
 
         if ("prg".equals(mode)) {
             tvNow.setText("Progresión de " + curProg.names.size()
-                    + " acordes. Pulsa Practicar para tocar con la base, o Solo base para escucharla.");
+                    + " acordes. Toca un acorde arriba para ver su figura.");
         } else if (curBundle.seq.size() < 2) {
-            tvNow.setText("Hay muy pocas notas en esta zona. Toca otro lugar del mástil.");
+            tvNow.setText("Muy pocas notas aquí. Toca otra zona del mástil.");
         } else {
-            tvNow.setText("Recorrido de " + curBundle.seq.size() + " notas, sube y baja. Pulsa Practicar.");
+            tvNow.setText(curBundle.seq.size() + " notas · pulsa «Espera mi nota» o «Practicar».");
         }
         tvStat.setText("");
     }
@@ -1411,7 +2137,7 @@ public class MainActivity extends AppCompatActivity {
             pill.setOnClickListener(v -> {
                 if (!running && chordIndex < curProg.bundles.size()) {
                     curBundle = curProg.bundles.get(chordIndex);
-                    fretboardView.setState(curBundle, pos, -1, -1, null, showFingers, spanishNames);
+                    fretboardView.setState(curBundle, pos, -1, -1, null, showFingers, spanishNames, zoomFretboard);
                     drawSeqStrip(-1, null);
                     drawProgStrip(chordIndex);
                     String lbl = curProg.names.get(chordIndex);
@@ -1477,8 +2203,12 @@ public class MainActivity extends AppCompatActivity {
         stopEngine(true);
         audio.start();
 
+        waitMode = false;
         practicing = prac;
         running = true;
+        lastEvaluatedRound = -1;
+        consecutiveCleanRounds = 0;
+        speedSuggestBar.setVisibility(View.GONE);
         updateActionButtons();
 
         curBundle = buildAll();
@@ -1491,8 +2221,8 @@ public class MainActivity extends AppCompatActivity {
             }
             micOK = hasMicPermission && pitchDetector.start();
             tvMsg.setText(micOK
-                    ? "Usa audífonos para que el clic y el sonido no entren al micrófono."
-                    : "No pude abrir el micrófono: practicas en modo guiado, sin evaluación.");
+                    ? "Evaluando en vivo con micrófono."
+                    : "Modo guiado (altavoz): sigue el pulso y escucha la guía.");
         } else {
             pitchDetector.stop();
             micOK = false;
@@ -1538,6 +2268,7 @@ public class MainActivity extends AppCompatActivity {
         audio.endSession();
         running = false;
         practicing = false;
+        waitMode = false;
         beatLog.clear();
         if (!quiet) {
             pitchDetector.stop();
@@ -1623,7 +2354,6 @@ public class MainActivity extends AppCompatActivity {
         for (int j = 0; j < sub; j++) {
             int k;
             if (blk != lastBlk) {
-                // In "modo_pos" (tonic emphasis across neck positions), begin directly on the chord's tonic (index 0)
                 k = "modo_pos".equals(pracType) ? 0 : MusicTheory.startIdx(b, lastQ, lastUp);
                 lastBlk = blk;
             } else {
@@ -1695,7 +2425,7 @@ public class MainActivity extends AppCompatActivity {
     private void judge() {
         if (!practicing || !micOK) return;
         if (!canEvaluate()) {
-            tvHeard.setText("Evaluación en pausa: con sonido activo marca «Audífonos» (si los usas) o apaga el sonido.");
+            tvHeard.setText("Altavoz activo: toca con guía (o activa «Audífonos» para evaluar).");
             return;
         }
         double td = audio.getCurrentTimeSec() - latMs / 1000.0;
@@ -1736,22 +2466,47 @@ public class MainActivity extends AppCompatActivity {
         return "prg".equals(mode) ? pbr * 4 * sub * curProg.bundles.size() : curBundle.seq.size();
     }
 
+    private void checkRoundCompletion(int currentRd) {
+        int finishedRd = currentRd - 1;
+        if (finishedRd < 0 || finishedRd <= lastEvaluatedRound || !canEvaluate()) return;
+        lastEvaluatedRound = finishedRd;
+
+        int n = Math.max(1, roundLen());
+        int[] r = summarizeRound(finishedRd);
+        int pct = Math.round(100f * r[0] / n);
+
+        if (pct >= 85) {
+            consecutiveCleanRounds++;
+            boolean newRecord = tracker.recordBestBpm(currentRecordKey(), bpm);
+            if (newRecord) {
+                tvRecordBadge.setVisibility(View.VISIBLE);
+                tvRecordBadge.setText("★ ¡Nuevo récord limpio: " + bpm + " BPM!");
+            }
+            if (consecutiveCleanRounds >= 2 && bpm < 220) {
+                suggestedBpm = Math.min(220, bpm + 3);
+                tvSpeedSuggest.setText("¡2 rondas limpias (" + pct + "%)! ¿Subimos a " + suggestedBpm + " BPM?");
+                btnSpeedAccept.setText("+" + (suggestedBpm - bpm) + " BPM");
+                speedSuggestBar.setVisibility(View.VISIBLE);
+            }
+        } else {
+            consecutiveCleanRounds = 0;
+            speedSuggestBar.setVisibility(View.GONE);
+        }
+    }
+
     private String buildStatText(int rd) {
-        if (!micOK) return "Modo guiado: sin micrófono no puedo evaluar si vas a tempo.";
-        if (!canEvaluate()) return "Evaluación en pausa: con sonido activo marca «Audífonos» (si los usas) o apaga el sonido.";
+        if (!micOK) return "Modo guiado: sigue el pulso y memoriza la figura.";
+        if (!canEvaluate()) return "Evaluación en pausa mientras suena el altavoz.";
         int n = Math.max(1, roundLen());
         int[] r = summarizeRound(rd);
         StringBuilder sb = new StringBuilder();
         sb.append("Ronda ").append(rd + 1).append(": ✓ ").append(r[0])
                 .append(" a tiempo · ◐ ").append(r[1])
-                .append(" fuera de tempo · ✗ ").append(r[2])
-                .append(" falladas (de ").append(n).append(")");
+                .append(" fuera · ✗ ").append(r[2])
+                .append(" (de ").append(n).append(")");
         if (rd > 0) {
             int[] prev = summarizeRound(rd - 1);
-            sb.append("\nRonda ").append(rd).append(": ✓ ").append(prev[0])
-                    .append(" · ◐ ").append(prev[1])
-                    .append(" · ✗ ").append(prev[2])
-                    .append(" → ").append(Math.round(100f * prev[0] / n)).append("% a tiempo");
+            sb.append("\nRonda ").append(rd).append(": ").append(Math.round(100f * prev[0] / n)).append("% a tiempo");
         }
         return sb.toString();
     }
@@ -1813,6 +2568,8 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
 
+        checkRoundCompletion(cur.rd);
+
         curBundle = cur.bundle;
         Map<Integer, String> rm = new HashMap<>();
         StringBuilder sig = new StringBuilder().append(cur.g).append('|');
@@ -1828,7 +2585,7 @@ public class MainActivity extends AppCompatActivity {
 
         MusicTheory.NotePos q = cur.note;
         int nextK = (cur.k + 1) % curBundle.seq.size();
-        fretboardView.setState(curBundle, pos, cur.k, nextK, rm, showFingers, spanishNames);
+        fretboardView.setState(curBundle, pos, cur.k, nextK, rm, showFingers, spanishNames, zoomFretboard);
         drawSeqStrip(cur.k, rm);
 
         SpannableStringBuilder nowTxt = new SpannableStringBuilder();
@@ -1863,30 +2620,43 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    // ---------- Daily Progress UI ----------
+    // ---------- 2-Level Daily Progress UI ----------
 
     private void showProgress() {
         float today = tracker.getTodaySeconds();
-        boolean done = today >= PracticeTracker.GOAL_SEC;
-        tvTodayTime.setText(PracticeTracker.formatMMSS(today) + " / 15:00");
+        float goal = tracker.getGoalSec();
+        int goalMins = Math.round(goal / 60f);
+        boolean fullDone = today >= goal;
+        boolean saved = today >= PracticeTracker.MIN_GOAL_SEC;
+
+        tvTodayTime.setText(PracticeTracker.formatMMSS(today) + " / " + goalMins + ":00");
 
         View parent = (View) barFill.getParent();
         parent.post(() -> {
             int fullW = parent.getWidth();
-            float frac = Math.min(1f, today / PracticeTracker.GOAL_SEC);
+            float frac = Math.min(1f, today / goal);
             ViewGroup.LayoutParams lp = barFill.getLayoutParams();
             lp.width = Math.round(fullW * frac);
             barFill.setLayoutParams(lp);
-            barFill.setBackground(MarshallTheme.roundedBox(this,
-                    done ? MarshallTheme.COL_OK : MarshallTheme.COL_GOLD, 0, 6, 0));
+            int barCol = fullDone ? MarshallTheme.COL_OK : (saved ? MarshallTheme.COL_GOLD_BRIGHT : MarshallTheme.COL_GOLD_DARK);
+            barFill.setBackground(MarshallTheme.roundedBox(this, barCol, 0, 6, 0));
         });
 
         int streak = tracker.getStreakDays();
         String streakPart = " · racha " + streak + (streak == 1 ? " día" : " días");
-        tvStreak.setText((done
-                ? "Meta de hoy cumplida ✓"
-                : "Faltan " + PracticeTracker.formatMMSS(PracticeTracker.GOAL_SEC - today) + " para la meta")
-                + streakPart);
+        String status;
+        if (fullDone) {
+            status = "Meta de hoy cumplida ✓";
+        } else if (saved) {
+            status = "Racha salvada ✓ · faltan " + PracticeTracker.formatMMSS(goal - today);
+        } else {
+            status = "Toca " + PracticeTracker.formatMMSS(PracticeTracker.MIN_GOAL_SEC - today) + " para salvar tu racha";
+        }
+        tvStreak.setText(status + streakPart);
+
+        styleGoalChip(btnGoal5, goalMins == 5);
+        styleGoalChip(btnGoal10, goalMins == 10);
+        styleGoalChip(btnGoal15, goalMins == 15);
 
         daysFlow.removeAllViews();
         for (PracticeTracker.DayInfo d : tracker.getLast14Days()) {
@@ -1900,14 +2670,22 @@ public class MainActivity extends AppCompatActivity {
                 badge.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.COL_OK, MarshallTheme.COL_OK, 5, 1));
                 badge.setTextColor(MarshallTheme.COL_INK);
                 badge.setTypeface(null, Typeface.BOLD);
-            } else if (d.partial) {
-                badge.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.COL_CHASSIS_DEEP, MarshallTheme.COL_GOLD, 5, 1));
-                badge.setTextColor(MarshallTheme.COL_GOLD_BRIGHT);
+            } else if (d.saved) {
+                badge.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.COL_GOLD, MarshallTheme.COL_GOLD_BRIGHT, 5, 1));
+                badge.setTextColor(MarshallTheme.COL_INK);
+                badge.setTypeface(null, Typeface.BOLD);
             } else {
                 badge.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.COL_CHASSIS_DEEP, MarshallTheme.COL_LINE, 5, 1));
                 badge.setTextColor(MarshallTheme.COL_MUTED);
             }
             daysFlow.addView(badge);
         }
+    }
+
+    private void styleGoalChip(Button b, boolean selected) {
+        b.setBackground(MarshallTheme.roundedBox(this,
+                selected ? MarshallTheme.COL_GOLD : MarshallTheme.COL_CHASSIS_DEEP,
+                selected ? MarshallTheme.COL_GOLD_BRIGHT : MarshallTheme.COL_LINE, 6, 1));
+        b.setTextColor(selected ? MarshallTheme.COL_INK : MarshallTheme.COL_MUTED);
     }
 }
