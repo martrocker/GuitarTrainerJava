@@ -55,10 +55,12 @@ public final class FretboardView extends View {
     private static final int COL_OK = Color.parseColor("#5FD38D");
     private static final int COL_WARN = Color.parseColor("#FFB020");
     private static final int COL_MISS = Color.parseColor("#FF5252");
+    private static final int COL_AVOID = Color.parseColor("#E05353");
 
     private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint dashPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint avoidDashPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF boxRect = new RectF();
     private final RectF neckRect = new RectF();
@@ -90,6 +92,11 @@ public final class FretboardView extends View {
         dashPaint.setColor(COL_GOLD_BRIGHT);
         dashPaint.setStrokeWidth(2.4f);
         dashPaint.setPathEffect(new DashPathEffect(new float[]{5f, 3f}, 0f));
+
+        avoidDashPaint.setStyle(Paint.Style.STROKE);
+        avoidDashPaint.setColor(COL_AVOID);
+        avoidDashPaint.setStrokeWidth(2.1f);
+        avoidDashPaint.setPathEffect(new DashPathEffect(new float[]{3f, 2.5f}, 0f));
 
         textPaint.setTextAlign(Paint.Align.CENTER);
 
@@ -360,7 +367,8 @@ public final class FretboardView extends View {
                 boolean inw = p != null ? (x != null) : (f >= pos && f < pos + MusicTheory.W);
                 String res = rk.get(key);
                 int rCol = resultColor(res);
-                int col = rCol != 0 ? rCol : (d == 0 ? COL_ROOT : COL_NOTE);
+                boolean isAvoid = bundle.avoidSemitone >= 0 && d == bundle.avoidSemitone;
+                int col = rCol != 0 ? rCol : (d == 0 ? COL_ROOT : (isAvoid ? Color.parseColor("#5D2D2D") : COL_NOTE));
 
                 float cx = fx(f);
                 float cy = yStr(i);
@@ -369,7 +377,9 @@ public final class FretboardView extends View {
                 fillPaint.setAlpha(inw ? 255 : 68);
                 canvas.drawCircle(cx, cy, inw ? inwRadius : outRadius, fillPaint);
 
-                if (inw && d == 0 && rCol == 0) {
+                if (inw && isAvoid && rCol == 0) {
+                    canvas.drawCircle(cx, cy, inwRadius + 1.2f, avoidDashPaint);
+                } else if (inw && d == 0 && rCol == 0) {
                     strokePaint.setColor(COL_NUT);
                     strokePaint.setAlpha(220);
                     strokePaint.setStrokeWidth(zoomed ? 2.2f : 1.5f);
@@ -378,10 +388,21 @@ public final class FretboardView extends View {
 
                 if (inw) {
                     boolean fingerLab = p != null && showFingers && x != null;
-                    textPaint.setColor(COL_DARK);
+                    textPaint.setColor(isAvoid && rCol == 0 ? Color.parseColor("#FFD3D3") : COL_DARK);
                     textPaint.setTextSize(fingerLab ? fingerFontSize : noteFontSize);
                     String lbl = fingerLab ? String.valueOf(x.finger) : MusicTheory.noteName(m, spanishNames);
                     canvas.drawText(lbl, cx, cy + (zoomed ? 5.5f : 4f), textPaint);
+                    if (isAvoid && rCol == 0) {
+                        // Tiny warning dot / badge on top-right of avoid note
+                        fillPaint.setColor(COL_AVOID);
+                        fillPaint.setAlpha(255);
+                        float bx = cx + inwRadius * 0.72f;
+                        float by = cy - inwRadius * 0.72f;
+                        canvas.drawCircle(bx, by, zoomed ? 5.5f : 4.2f, fillPaint);
+                        textPaint.setColor(Color.WHITE);
+                        textPaint.setTextSize(zoomed ? 8.5f : 6.5f);
+                        canvas.drawText("!", bx, by + (zoomed ? 3f : 2.2f), textPaint);
+                    }
                 }
             }
         }

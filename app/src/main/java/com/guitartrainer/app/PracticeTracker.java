@@ -40,15 +40,18 @@ public final class PracticeTracker {
 
     public static final class SavedSession {
         public String mode = "esc";
-        public boolean beginnerMode = true;
+        public boolean hasChosenLevel = false;
+        public int userLevel = 0; // 0=Principiante, 1=Intermedio, 2=Avanzado
         public boolean octave3Str = true;
         public boolean zoomFretboard = true;
         public int root = 9; // A
         public int scaleIdx = 17; // Pentatónica menor
-        public int chordIdx = 1;
-        public int styleIdx = 2;
+        public int chordIdx = 0;
+        public int styleIdx = 0;
         public int progIdx = 1;
         public String pracType = "tono";
+        public boolean diatonicModeExercise = false;
+        public int diatonicReps = 5;
         public int pos = 4;
         public int selS = 0;
         public int selJ = 0;
@@ -140,7 +143,8 @@ public final class PracticeTracker {
     public SavedSession loadSession() {
         SavedSession s = new SavedSession();
         s.mode = statePrefs.getString("mode", s.mode);
-        s.beginnerMode = statePrefs.getBoolean("beginnerMode", s.beginnerMode);
+        s.hasChosenLevel = statePrefs.getBoolean("hasChosenLevel", false);
+        s.userLevel = statePrefs.getInt("userLevel", s.userLevel);
         s.octave3Str = statePrefs.getBoolean("octave3Str", s.octave3Str);
         s.zoomFretboard = statePrefs.getBoolean("zoomFretboard", s.zoomFretboard);
         s.root = statePrefs.getInt("root", s.root);
@@ -149,6 +153,8 @@ public final class PracticeTracker {
         s.styleIdx = statePrefs.getInt("styleIdx", s.styleIdx);
         s.progIdx = statePrefs.getInt("progIdx", s.progIdx);
         s.pracType = statePrefs.getString("pracType", s.pracType);
+        s.diatonicModeExercise = statePrefs.getBoolean("diatonicModeExercise", false);
+        s.diatonicReps = statePrefs.getInt("diatonicReps", 5);
         s.pos = statePrefs.getInt("pos", s.pos);
         s.selS = statePrefs.getInt("selS", s.selS);
         s.selJ = statePrefs.getInt("selJ", s.selJ);
@@ -168,7 +174,8 @@ public final class PracticeTracker {
         statePrefs.edit()
                 .putBoolean("hasSession", true)
                 .putString("mode", s.mode)
-                .putBoolean("beginnerMode", s.beginnerMode)
+                .putBoolean("hasChosenLevel", s.hasChosenLevel)
+                .putInt("userLevel", s.userLevel)
                 .putBoolean("octave3Str", s.octave3Str)
                 .putBoolean("zoomFretboard", s.zoomFretboard)
                 .putInt("root", s.root)
@@ -177,6 +184,8 @@ public final class PracticeTracker {
                 .putInt("styleIdx", s.styleIdx)
                 .putInt("progIdx", s.progIdx)
                 .putString("pracType", s.pracType)
+                .putBoolean("diatonicModeExercise", s.diatonicModeExercise)
+                .putInt("diatonicReps", s.diatonicReps)
                 .putInt("pos", s.pos)
                 .putInt("selS", s.selS)
                 .putInt("selJ", s.selJ)
