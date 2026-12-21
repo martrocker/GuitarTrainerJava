@@ -41,6 +41,38 @@ public final class MarshallTheme {
     public static final int COL_STEEL = Color.parseColor("#B8C0C8");
     public static final int COL_INK = Color.parseColor("#12110F");
 
+    // Modern Studio / Dark Minimalist palette (default — ultra-lightweight, zero bitmap tiling)
+    public static final int MOD_BG = Color.parseColor("#0F1115");
+    public static final int MOD_CARD = Color.parseColor("#171A21");
+    public static final int MOD_DEEP = Color.parseColor("#12151B");
+    public static final int MOD_BORDER = Color.parseColor("#252A35");
+    public static final int MOD_ACCENT = Color.parseColor("#FF8A2B");
+    public static final int MOD_ACCENT_BRIGHT = Color.parseColor("#FFA657");
+    public static final int MOD_MINT = Color.parseColor("#4CE0B3");
+    public static final int MOD_TEXT = Color.parseColor("#F1F4F9");
+    public static final int MOD_MUTED = Color.parseColor("#9BA3B4");
+    public static final int MOD_INK = Color.parseColor("#0E1014");
+
+    public static Drawable createModernCard(Context ctx, int radiusDp) {
+        return roundedBox(ctx, MOD_CARD, MOD_BORDER, radiusDp, 1);
+    }
+
+    public static Drawable createModernPrimaryButton(Context ctx, int radiusDp) {
+        return roundedBox(ctx, MOD_ACCENT, MOD_ACCENT_BRIGHT, radiusDp, 1);
+    }
+
+    public static Drawable createModernHeader(Context ctx) {
+        return roundedBox(ctx, MOD_CARD, MOD_BORDER, 12, 1);
+    }
+
+    public static Drawable createModernKnobButton(Context ctx) {
+        GradientDrawable d = new GradientDrawable();
+        d.setShape(GradientDrawable.OVAL);
+        d.setColor(MOD_DEEP);
+        d.setStroke(dp(ctx, 1), MOD_BORDER);
+        return d;
+    }
+
     private static Bitmap tolexTile;
     private static Bitmap grilleTile;
 

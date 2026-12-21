@@ -246,66 +246,66 @@ public final class MusicTheory {
 
     public static final ScaleDef[] SCALES = {
             new ScaleDef("Mayor (Jónica)", new int[]{0, 2, 4, 5, 7, 9, 11}, "Modos de la escala mayor",
-                    "Sonido alegre, estable y brillante. Úsala sobre acordes mayores y maj7 (pop, rock, baladas, clásicos). Evita reposar en la 4ª justa."),
+                    "• Carácter: alegre, estable, luminosa y resuelta.\n• Acordes: Mayor, Maj7, Maj9, add9 (grado I y IV en mayor).\n• Notas objetivo para solos: Tónica, 3ªM (define el modo mayor) y 7ªM.\n• Nota a evitar: 4ª justa (choca con la 3ªM; úsala solo de paso).\n• Contexto: pop, rock, baladas, country y jazz clásico. Empieza y termina frases en la 3ªM o la tónica para sonar melódico."),
             new ScaleDef("Dórica", new int[]{0, 2, 3, 5, 7, 9, 10}, "Modos de la escala mayor",
-                    "Menor con 6ª mayor (toque sofisticado y groove). Ideal en funk, rock clásico (Santana, Pink Floyd) y jazz sobre acordes m7."),
+                    "• Carácter: menor con un giro brillante y sofisticado gracias a su 6ª mayor.\n• Acordes: m, m7, m9, m13 (grado II en mayor o vamps menores).\n• Notas objetivo: 3ªm, 6ªM (la nota mágica del dórico) y 7ªm.\n• Nota a evitar: ninguna grave; la 6ªM suena genial si la resuelves bien.\n• Contexto: funk, rock clásico (Santana, Pink Floyd), blues menor moderno y jazz. Resalta la 6ªM en tiempos fuertes para sonar inmediatamente dórico."),
             new ScaleDef("Frigia", new int[]{0, 1, 3, 5, 7, 8, 10}, "Modos de la escala mayor",
-                    "Oscura, española y tensa gracias a su b2. Funciona muy bien en metal, flamenco y rock pesado sobre acordes menores."),
+                    "• Carácter: oscura, exótica, española y tensa.\n• Acordes: m, m7, sus4b9 (grado III en mayor o progresión andaluza).\n• Notas objetivo: Tónica, 3ªm y la b2 (semitono por encima de la tónica).\n• Nota a evitar: reposar largo en b2 o b6 si el acorde es estático; resuelve b2→1.\n• Contexto: metal, thrash, flamenco y rock pesado. La tensión cromática b2→1 da riffs y solos agresivos."),
             new ScaleDef("Lidia", new int[]{0, 2, 4, 6, 7, 9, 11}, "Modos de la escala mayor",
-                    "Soñadora, épica y abierta (su #4 elimina la nota a evitar). Perfecta sobre acordes maj7 en bandas sonoras, Vai y jazz fusión."),
+                    "• Carácter: soñadora, épica, brillante y flotante.\n• Acordes: Maj7, Maj7#11, add#11 (grado IV en mayor).\n• Notas objetivo: 3ªM, #4 (color lidio) y 7ªM.\n• Nota a evitar: ninguna — la #4 elimina el choque de la escala mayor.\n• Contexto: bandas sonoras, Steve Vai, Joe Satriani y jazz fusión. Mantén la #4 cantando sobre acordes Maj7 para un efecto cinematográfico."),
             new ScaleDef("Mixolidia", new int[]{0, 2, 4, 5, 7, 9, 10}, "Modos de la escala mayor",
-                    "Mayor con b7: sonido rockero, bluesero y resuelto. La escala por excelencia sobre acordes dominantes 7 (rock, blues, country)."),
+                    "• Carácter: mayor con actitud rockera, bluesera y relajada.\n• Acordes: Dominante 7, 9, 13, 7sus4 (grado V en mayor y rock I–bVII–IV).\n• Notas objetivo: 3ªM y 7ªm (definen el sonido dominante).\n• Nota a evitar: 4ª justa (úsalas como nota de paso entre 3ªM y 5ª).\n• Contexto: rock clásico, blues, country, funk y southern rock. En solos de blues mezcla Mixolidia con Pentatónica menor para tensión/resolución."),
             new ScaleDef("Menor natural (Eólica)", new int[]{0, 2, 3, 5, 7, 8, 10}, "Modos de la escala mayor",
-                    "Melancólica, emotiva y directa. Estándar en rock, pop, baladas y heavy metal sobre progresiones en tonalidad menor."),
+                    "• Carácter: melancólica, emotiva, seria y directa.\n• Acordes: m, m7, add9 (grado VI en mayor, tonalidad menor).\n• Notas objetivo: Tónica, 3ªm y 7ªm.\n• Nota a evitar: b6 sobre acordes m/m7 estáticos (úsala como nota de paso hacia la 5ª).\n• Contexto: rock, metal melódico, pop y baladas. Excelente para frases expresivas con bendings en la 2ª→3ªm y la 5ª→b6."),
             new ScaleDef("Locria", new int[]{0, 1, 3, 5, 6, 8, 10}, "Modos de la escala mayor",
-                    "Muy inestable y disonante (tiene b2 y b5). Se usa principalmente sobre acordes semidisminuidos (m7b5) en jazz o riffs extremos."),
+                    "• Carácter: muy inestable, oscura y misteriosa.\n• Acordes: m7b5 / semidisminuido (grado VII en mayor o II° en menor).\n• Notas objetivo: 3ªm, b5 (tritono) y 7ªm.\n• Nota a evitar: reposar largo en b2.\n• Contexto: jazz (cadencia ii°–V–i) y riffs de metal extremo. Úsala para generar tensión que luego resuelve al siguiente acorde."),
             new ScaleDef("Menor armónica", new int[]{0, 2, 3, 5, 7, 8, 11}, "Menor armónica",
-                    "Exótica, dramática y neoclásica (intervalo de 2ª aumentada). Muy usada sobre el acorde V7 que resuelve a menor (Yngwie, música clásica)."),
+                    "• Carácter: dramática, clásica y exótica (salto de 2ª aumentada b6→7).\n• Acordes: m(maj7), y el acorde V7 que resuelve a un I menor.\n• Notas objetivo: 7ªM (sensible: tira fuerte hacia la tónica) y 3ªm.\n• Nota a evitar: la 7ªM sobre un acorde m7 normal.\n• Contexto: neoclásico (Malmsteen), flamenco, gypsy jazz y cadencias menores (i–iv–V7–i). Es el arma secreta sobre el dominante V7 en menor."),
             new ScaleDef("Menor melódica", new int[]{0, 2, 3, 5, 7, 9, 11}, "Modos de la menor melódica",
-                    "Menor con 6ª y 7ª mayores. Muy usada en jazz moderno sobre acordes m(maj7) y como base de escalas alteradas."),
+                    "• Carácter: menor elegante, oscura y jazzera (con 6ªM y 7ªM).\n• Acordes: m(maj7), m6, m6/9.\n• Notas objetivo: 3ªm, 6ªM y 7ªM.\n• Nota a evitar: ninguna grave.\n• Contexto: jazz moderno, fusión y solos de alto nivel. También es la escala madre de Lidia b7 y la Alterada."),
             new ScaleDef("Dórica b2", new int[]{0, 1, 3, 5, 7, 9, 10}, "Modos de la menor melódica",
-                    "Color exótico y flotante. Úsala en jazz fusión o modales sobre acordes m7b9 o sus4b9."),
+                    "• Carácter: exótica, hipnótica y contemporánea.\n• Acordes: m7b9, sus4b9.\n• Notas objetivo: 3ªm, b2 y 6ªM.\n• Contexto: jazz modal y fusión moderna para dar un color frigio más abierto."),
             new ScaleDef("Lidia #5", new int[]{0, 2, 4, 6, 8, 9, 11}, "Modos de la menor melódica",
-                    "Brillante y misteriosa. Ideal sobre acordes maj7#5 en jazz moderno y progresiones cinematográficas."),
+                    "• Carácter: luminosa pero irreal y misteriosa.\n• Acordes: Maj7#5.\n• Notas objetivo: 3ªM, #4 y #5.\n• Contexto: jazz moderno, bandas sonoras y progresiones cromáticas."),
             new ScaleDef("Lidia b7", new int[]{0, 2, 4, 6, 7, 9, 10}, "Modos de la menor melódica",
-                    "Dominante elegante sin notas a evitar (fusión de Lidia y Mixolidia). Excelente sobre acordes 7#11 en jazz y rock fusión."),
+                    "• Carácter: dominante sofisticado sin notas a evitar.\n• Acordes: 7#11, 13#11 (dominantes secundarios que NO resuelven por quinta).\n• Notas objetivo: 3ªM, #4 y 7ªm.\n• Contexto: jazz, fusión y rock progresivo (Frank Zappa, Mike Stern)."),
             new ScaleDef("Mixolidia b6", new int[]{0, 2, 4, 5, 7, 8, 10}, "Modos de la menor melódica",
-                    "Sonido nostálgico y cinematográfico. Muy efectiva sobre acordes dominantes con b13 o resolviendo a menor."),
+                    "• Carácter: nostálgica, agridulce y cinematográfica.\n• Acordes: 7b13, V7 en menor.\n• Notas objetivo: 3ªM, b6 y 7ªm.\n• Contexto: bandas sonoras y jazz/fusión sobre dominantes melancólicos."),
             new ScaleDef("Eólica b5", new int[]{0, 2, 3, 5, 6, 8, 10}, "Modos de la menor melódica",
-                    "Más brillante que la Locria para acordes m7b5 (tiene 9ª natural). Muy popular en jazz (ii° – V – i)."),
+                    "• Carácter: semidisminuida más suave y cantable que la Locria (tiene 9ª natural).\n• Acordes: m7b5 (especialmente grado ii° en jazz menor).\n• Notas objetivo: 3ªm, b5 y 9ª natural.\n• Contexto: estándar en solos de jazz sobre ii°–V–i."),
             new ScaleDef("Super Locria (alterada)", new int[]{0, 1, 3, 4, 6, 8, 10}, "Modos de la menor melódica",
-                    "Máxima tensión sobre acordes dominantes alterados (7alt) que resuelven fuerte al acorde I en jazz y fusión."),
+                    "• Carácter: máxima tensión armónica.\n• Acordes: 7alt, 7b9#9, 7#5b9 (dominantes que resuelven fuerte al I).\n• Notas objetivo: 3ªM, 7ªm y alteraciones (b9, #9, b5, #5).\n• Contexto: jazz y fusión. Crea tensión brutal justo antes de caer limpio al acorde tónica."),
             new ScaleDef("Semitono–tono", new int[]{0, 1, 3, 4, 6, 7, 9, 10}, "Disminuida simétrica",
-                    "Escala simétrica de 8 notas para acordes dominantes 7b9. Crea líneas cromáticas tensas que resuelven con fuerza."),
+                    "• Carácter: simétrica, angular y cromática.\n• Acordes: 7b9, 7#9, 13b9.\n• Notas objetivo: 3ªM, 7ªm, b9 y #9.\n• Contexto: jazz, fusión y rock virtuoso. Te permite repetir el mismo dibujo cada 3 trastes para crear frases rápidas."),
             new ScaleDef("Tono–semitono", new int[]{0, 2, 3, 5, 6, 8, 9, 11}, "Disminuida simétrica",
-                    "Escala simétrica ideal sobre acordes disminuidos 7 (dim7). Permite repetir el mismo patrón cada 3 trastes."),
+                    "• Carácter: simétrica y dramática.\n• Acordes: disminuido 7 (dim7).\n• Notas objetivo: Tónica, 3ªm, b5, bb7.\n• Contexto: sweep neoclásico, jazz y metal para conectar acordes de paso."),
             new ScaleDef("Pentatónica menor", new int[]{0, 3, 5, 7, 10}, "Otras",
-                    "La escala #1 para improvisar en guitarra: sin notas a evitar. Úsala en rock, blues, pop y metal sobre tonalidades menores y blues."),
+                    "• Carácter: potente, directa y rockera — la reina de la improvisación en guitarra.\n• Acordes: m, m7, acordes de 5ª (power chords) y dominantes 7 en blues.\n• Notas objetivo: Tónica, 3ªm (haz micro-bend hacia la 3ªM en blues) y 7ªm.\n• Nota a evitar: ninguna — sus 5 notas siempre suenan bien.\n• Contexto: rock, blues, pop, funk y metal. Úsala como base y añade color con la escala completa cuando te sientas cómodo."),
             new ScaleDef("Pentatónica mayor", new int[]{0, 2, 4, 7, 9}, "Otras",
-                    "Dulce, abierta y cantable sin disonancias. Perfecta para country, rock sureño, pop y solos melódicos en mayor."),
+                    "• Carácter: dulce, abierta, cantable y optimista.\n• Acordes: Mayor, Maj7, 6 y dominantes 7 en country/rock.\n• Notas objetivo: Tónica, 3ªM y 6ªM.\n• Nota a evitar: ninguna — sin disonancias.\n• Contexto: country, rock sureño, pop y solos melódicos. Combínala con la pentatónica menor en el blues para un sonido clásico."),
             new ScaleDef("Blues", new int[]{0, 3, 5, 6, 7, 10}, "Otras",
-                    "Pentatónica menor + la 'blue note' (b5). Da carácter crudo y expresivo en blues, rock clásico, funk y jazz.")
+                    "• Carácter: cruda, expresiva y con mordida.\n• Acordes: 7 (blues mayor), m7 (blues menor), rock.\n• Notas objetivo: Tónica, 3ªm, 5ª y la 'blue note' (b5 como paso).\n• Contexto: blues, rock clásico, funk y jazz. Nunca te quedes parado mucho rato en la b5: resuélvela rápido hacia la 4ª o la 5ª.")
     };
 
     public static final ChordDef[] CHORDS = {
             new ChordDef("Mayor", new int[]{0, 4, 7},
-                    "Acorde estable y luminoso (Tónica, 3ªM, 5ªJ). Base del pop, rock y folk."),
+                    "• Carácter: estable, abierto y luminoso (T, 3ªM, 5ªJ).\n• Escalas ideales para improvisar: Mayor (Jónica), Pentatónica mayor o Lidia (si es grado IV).\n• Notas clave del solo: la 3ªM define su personalidad mayor.\n• Contexto: pilar del pop, rock, folk y música clásica."),
             new ChordDef("Menor", new int[]{0, 3, 7},
-                    "Acorde triste o introspectivo (Tónica, 3ªm, 5ªJ). Muy común en baladas, rock y metal."),
+                    "• Carácter: melancólico, serio o agresivo (T, 3ªm, 5ªJ).\n• Escalas ideales: Menor natural (Eólica), Pentatónica menor, Dórica (groove/funk) o Frigia (oscuro/metal).\n• Notas clave: la 3ªm y la 5ªJ.\n• Contexto: baladas, rock, metal y progresiones menores."),
             new ChordDef("Dominante 7", new int[]{0, 4, 7, 10},
-                    "Acorde con tensión bluesera que pide resolver (T, 3ªM, 5ªJ, 7ªm). Clave en blues y rock."),
+                    "• Carácter: tensión con empuje bluesero que pide resolver (T, 3ªM, 5ªJ, 7ªm).\n• Escalas ideales: Mixolidia, Blues o Pentatónica menor (en blues); Menor armónica (si resuelve a menor); Alterada / ST en jazz.\n• Notas clave: el tritono entre 3ªM y 7ªm.\n• Contexto: blues de 12 compases, rock clásico, funk y grado V en jazz."),
             new ChordDef("Mayor 7", new int[]{0, 4, 7, 11},
-                    "Sonido cálido, soñador y sofisticado (T, 3ªM, 5ªJ, 7ªM). Estándar en jazz, bossa y neo-soul."),
+                    "• Carácter: cálido, soñador y sofisticado (T, 3ªM, 5ªJ, 7ªM).\n• Escalas ideales: Mayor (Jónica), Lidia (sin notas a evitar) o Pentatónica mayor.\n• Notas clave: 3ªM y 7ªM (evita reposar en la 4ª justa).\n• Contexto: jazz, bossa nova, neo-soul y baladas modernas."),
             new ChordDef("Menor 7", new int[]{0, 3, 7, 10},
-                    "Menor suave y moderno (T, 3ªm, 5ªJ, 7ªm). Ideal para funk, R&B, jazz y pop."),
+                    "• Carácter: menor suave, moderno y con groove (T, 3ªm, 5ªJ, 7ªm).\n• Escalas ideales: Dórica (la opción más versátil), Pentatónica menor, Blues o Menor natural.\n• Notas clave: 3ªm, 7ªm y 6ªM (si usas dórico).\n• Contexto: funk, R&B, jazz (grado ii) y pop."),
             new ChordDef("Menor 7b5 (semidisminuido)", new int[]{0, 3, 6, 10},
-                    "Acorde tenso que suele actuar como grado ii° en tonalidad menor (jazz, bossa, metal)."),
+                    "• Carácter: tenso y suspensivo (T, 3ªm, b5, 7ªm).\n• Escalas ideales: Locria o Eólica b5 (más cantable en jazz).\n• Notas clave: 3ªm y b5.\n• Contexto: grado ii° en tonalidad menor (ii°–V–i), jazz y metal."),
             new ChordDef("Disminuido 7", new int[]{0, 3, 6, 9},
-                    "Totalmente simétrico y dramático: su forma se repite cada 3 trastes. Muy usado en sweep neoclásico."),
+                    "• Carácter: dramático y simétrico (T, 3ªm, b5, bb7). Se repite cada 3 trastes.\n• Escalas ideales: Tono–semitono (disminuida simétrica) o arpegio directo.\n• Notas clave: todas sus notas funcionan como tensión de paso.\n• Contexto: metal neoclásico (sweep), música clásica y jazz."),
             new ChordDef("Aumentado", new int[]{0, 4, 8},
-                    "Misterioso y flotante (5ª aumentada). Funciona como acorde de paso hacia otro acorde."),
+                    "• Carácter: misterioso, tenso y flotante (T, 3ªM, #5).\n• Escalas ideales: Lidia #5 o escala de tonos enteros.\n• Notas clave: la #5 que empuja hacia el siguiente acorde.\n• Contexto: acorde de paso hacia un acorde mayor o menor."),
             new ChordDef("Menor con 7ª mayor", new int[]{0, 3, 7, 11},
-                    "Sonido oscuro y cinematográfico (cliché de espías/jazz). Usa menor melódica o armónica.")
+                    "• Carácter: cinematográfico, enigmático y profundo (T, 3ªm, 5ªJ, 7ªM).\n• Escalas ideales: Menor melódica o Menor armónica.\n• Notas clave: el contraste entre la 3ªm y la 7ªM.\n• Contexto: cine, jazz y finales menores.")
     };
 
     public static final StyleDef[] STYLES = {
@@ -693,12 +693,12 @@ public final class MusicTheory {
     }
 
     /**
-     * Builds all diatonic modes starting on each degree of a parent scale,
-     * for the "Subir modos diatónicamente (N veces cada uno)" exercise.
+     * Builds all diatonic modes going UP (I → II → ... → N) and BACK DOWN (N-1 → ... → I),
+     * for the "Modos ida y vuelta (N veces cada uno)" exercise.
      */
     public static List<Bundle> buildDiatonicModesCycle(int parentScaleIdx, int keyRoot, boolean octave3Str) {
         int[] iv0 = SCALES[parentScaleIdx].intervals;
-        List<Bundle> list = new ArrayList<>();
+        List<Bundle> up = new ArrayList<>();
         for (int d = 0; d < iv0.length; d++) {
             int modeRoot = (keyRoot + iv0[d]) % 12;
             int[] modeIv = new int[iv0.length];
@@ -707,10 +707,17 @@ public final class MusicTheory {
             }
             int[] sel = octave3Str ? defOctaveSel(modeIv, modeRoot) : defSel(modeIv, modeRoot);
             Pattern p = octave3Str ? mkOctavePat(modeIv, sel[0], sel[1], modeRoot) : mkPat(modeIv, sel[0], sel[1], modeRoot);
-            String label = romanDegree(d) + " · " + detectModeName(modeIv);
-            list.add(new Bundle(p.notes, upAndDown(p.notes), p, p.notes.size(), modeIv, modeRoot, label, -1, null));
+            String label = "↑ " + romanDegree(d) + " · " + detectModeName(modeIv);
+            up.add(new Bundle(p.notes, upAndDown(p.notes), p, p.notes.size(), modeIv, modeRoot, label, -1, null));
         }
-        return list;
+        List<Bundle> cycle = new ArrayList<>(up);
+        // Add return journey (Vuelta: VII-1 down to II)
+        for (int d = up.size() - 2; d >= 1; d--) {
+            Bundle src = up.get(d);
+            String downLabel = src.modeLabel.replace("↑ ", "↓ ");
+            cycle.add(new Bundle(src.list, src.seq, src.pattern, src.upLen, src.iv, src.root, downLabel, -1, null));
+        }
+        return cycle;
     }
 
     public static Bundle patB(int[] iv, int root, int area, boolean octave3Str,

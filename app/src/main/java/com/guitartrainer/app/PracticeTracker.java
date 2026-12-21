@@ -64,6 +64,7 @@ public final class PracticeTracker {
         public boolean showFingers = true;
         public String timbre = "ac";
         public int goalMinutes = 10;
+        public String theme = "modern"; // "modern" (default) or "marshall"
     }
 
     private final SharedPreferences prefs;
@@ -167,6 +168,7 @@ public final class PracticeTracker {
         s.showFingers = statePrefs.getBoolean("showFingers", s.showFingers);
         s.timbre = statePrefs.getString("timbre", s.timbre);
         s.goalMinutes = statePrefs.getInt("goalMinutes", s.goalMinutes);
+        s.theme = statePrefs.getString("theme", s.theme);
         return s;
     }
 
@@ -198,6 +200,7 @@ public final class PracticeTracker {
                 .putBoolean("showFingers", s.showFingers)
                 .putString("timbre", s.timbre)
                 .putInt("goalMinutes", s.goalMinutes)
+                .putString("theme", s.theme)
                 .apply();
     }
 

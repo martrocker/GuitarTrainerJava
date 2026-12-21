@@ -135,6 +135,7 @@ public final class PitchDetector {
         float[] frame = new float[WIN];
         int ringPos = 0;
         int filled = 0;
+        int sinceLastDetect = 0;
 
         int tmax = Math.min(HALF - 1, SAMPLE_RATE / 70);
         int tmin = SAMPLE_RATE / 1000;
@@ -155,6 +156,11 @@ public final class PitchDetector {
                 if (filled < WIN) continue;
             }
 
+            sinceLastDetect += n;
+            // Run pitch detection every ~46 ms (2048 samples) instead of every 23 ms
+            if (sinceLastDetect < 2048) continue;
+            sinceLastDetect = 0;
+
             // Linearize circular buffer
             int tail = WIN - ringPos;
             System.arraycopy(ring, ringPos, frame, 0, tail);
@@ -173,7 +179,8 @@ public final class PitchDetector {
 
         for (int tau = 1; tau <= tmax; tau++) {
             float sum = 0f;
-            for (int j = 0; j < HALF; j++) {
+            // Stride 2 cuts YIN CPU load in half with negligible impact on guitar fundamentals (82–1000 Hz)
+            for (int j = 0; j < HALF; j += 2) {
                 float x = buf[j] - buf[j + tau];
                 sum += x * x;
             }

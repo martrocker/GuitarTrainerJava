@@ -77,6 +77,7 @@ public class MainActivity extends AppCompatActivity {
     private String mode = "esc"; // "esc", "arp", "prg"
     private boolean octave3Str = true;
     private boolean zoomFretboard = true;
+    private boolean modernTheme = true; // Default: Estudio Moderno (ultra-lightweight & smooth)
     private boolean diatonicModeExercise = false;
     private int diatonicReps = 5;
     private int diatonicDegreeIdx = 0;
@@ -221,10 +222,14 @@ public class MainActivity extends AppCompatActivity {
     private LinearLayout panelBlock;
 
     // Header
+    private LinearLayout headerBar;
     private TextView titleView;
     private TextView levelPillTv;
     private Button btnMenu;
     private View powerJewel;
+
+    // Fretboard cabinet wrapper
+    private FrameLayout bwContainer;
 
     // Selector views
     private Button tabEsc, tabArp, tabPrg;
@@ -250,6 +255,8 @@ public class MainActivity extends AppCompatActivity {
     // Control panel views
     private View plexiPlate;
     private TextView tvBpmVal;
+    private TextView tvBpmSmall;
+    private Button btnBpmMinus, btnBpmPlus;
     private View pulseDot;
     private SeekBar sbBpm;
     private Spinner spSub;
@@ -290,7 +297,7 @@ public class MainActivity extends AppCompatActivity {
                 judge();
                 frame();
             }
-            uiHandler.postDelayed(this, 20);
+            uiHandler.postDelayed(this, 33); // ~30 Hz (audio still scheduled 180ms ahead)
         }
     };
 
@@ -335,6 +342,7 @@ public class MainActivity extends AppCompatActivity {
         mode = saved.mode;
         octave3Str = saved.octave3Str;
         zoomFretboard = saved.zoomFretboard;
+        modernTheme = !"marshall".equals(saved.theme);
         diatonicModeExercise = saved.diatonicModeExercise;
         diatonicReps = saved.diatonicReps;
         root = saved.root;
@@ -474,14 +482,12 @@ public class MainActivity extends AppCompatActivity {
         if (!containsInt(sts, styleIdx)) styleIdx = sts[0];
         int[] prs = MusicTheory.progsForLevel(userLevel);
         if (!containsInt(prs, progIdx)) progIdx = prs[0];
-        if (userLevel == MusicTheory.Level.BEGINNER) {
-            diatonicModeExercise = false;
-        }
     }
 
     private void initMainScreen(boolean resetPos) {
         buildUi();
         setContentView(rootFrame);
+        applyActiveTheme();
 
         ViewCompat.setOnApplyWindowInsetsListener(rootFrame, (v, insets) -> {
             Insets sys = insets.getInsets(
@@ -511,6 +517,7 @@ public class MainActivity extends AppCompatActivity {
         s.mode = mode;
         s.octave3Str = octave3Str;
         s.zoomFretboard = zoomFretboard;
+        s.theme = modernTheme ? "modern" : "marshall";
         s.diatonicModeExercise = diatonicModeExercise;
         s.diatonicReps = diatonicReps;
         s.root = root;
@@ -577,7 +584,7 @@ public class MainActivity extends AppCompatActivity {
         closeTunerDialog();
         stopEngine(true);
         pitchDetector.stop();
-        audio.stop();
+        audio.shutdown();
         uiHandler.removeCallbacksAndMessages(null);
         super.onDestroy();
     }
@@ -593,11 +600,10 @@ public class MainActivity extends AppCompatActivity {
         rootFrame.setOrientation(LinearLayout.VERTICAL);
         rootFrame.setBackground(MarshallTheme.createTolexBackground(this));
 
-        // Clean Marshall Header: Logo + Level Pill + Collapsible Menú + PWR Jewel
-        LinearLayout headerBar = new LinearLayout(this);
+        // Clean Header: Logo + Level Pill + Collapsible Menú + PWR Jewel
+        headerBar = new LinearLayout(this);
         headerBar.setOrientation(LinearLayout.HORIZONTAL);
         headerBar.setGravity(Gravity.CENTER_VERTICAL);
-        headerBar.setBackground(MarshallTheme.createNameplateHeader(this));
         headerBar.setPadding(dp(12), dp(8), dp(10), dp(8));
 
         LinearLayout titleCol = new LinearLayout(this);
@@ -840,17 +846,16 @@ public class MainActivity extends AppCompatActivity {
         leftBlock = new LinearLayout(this);
         leftBlock.setOrientation(LinearLayout.VERTICAL);
 
-        // Fretboard Cabinet Frame (Marshall Basketweave Grille + Gold Piping)
-        FrameLayout bw = new FrameLayout(this);
-        bw.setBackground(MarshallTheme.createGrilleCard(this, 12));
-        bw.setPadding(dp(6), dp(9), dp(6), dp(9));
+        // Fretboard Cabinet Frame
+        bwContainer = new FrameLayout(this);
+        bwContainer.setPadding(dp(6), dp(9), dp(6), dp(9));
         fretboardView = new FretboardView(this);
         fretboardView.setOnFretTapListener(this::onFretboardTap);
-        bw.addView(fretboardView, new FrameLayout.LayoutParams(
+        bwContainer.addView(fretboardView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        leftBlock.addView(bw, lpMatchWrap(0, 0, 0, dp(5)));
+        leftBlock.addView(bwContainer, lpMatchWrap(0, 0, 0, dp(5)));
 
-        // ALWAYS-VISIBLE SCALE / MODE / ARPEGGIO NAME BANNER directly beneath the fretboard
+        // ALWAYS-VISIBLE SCALE / MODE / ARPEGGIO NAME BANNER directly beneath the fretboard (tap for improv guide!)
         tvScaleBanner = new TextView(this);
         tvScaleBanner.setTextColor(MarshallTheme.COL_GOLD_BRIGHT);
         tvScaleBanner.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
@@ -858,6 +863,9 @@ public class MainActivity extends AppCompatActivity {
         tvScaleBanner.setGravity(Gravity.CENTER);
         tvScaleBanner.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.COL_CHASSIS, MarshallTheme.COL_GOLD_DARK, 9, 1));
         tvScaleBanner.setPadding(dp(10), dp(7), dp(10), dp(7));
+        tvScaleBanner.setClickable(true);
+        tvScaleBanner.setFocusable(true);
+        tvScaleBanner.setOnClickListener(v -> openHelpDialog());
         leftBlock.addView(tvScaleBanner, lpMatchWrap(0, 0, 0, dp(4)));
 
         // Avoid-note harmonic warning banner (shown whenever the active chord/mode has an avoid note)
@@ -970,11 +978,11 @@ public class MainActivity extends AppCompatActivity {
         bpmRow.setOrientation(LinearLayout.HORIZONTAL);
         bpmRow.setGravity(Gravity.CENTER);
 
-        Button btnMinus = makeKnobButton("−", () -> {
+        btnBpmMinus = makeKnobButton("−", () -> {
             setBpm(bpm - 1);
             persistSession();
         });
-        Button btnPlus = makeKnobButton("+", () -> {
+        btnBpmPlus = makeKnobButton("+", () -> {
             setBpm(bpm + 1);
             persistSession();
         });
@@ -991,9 +999,8 @@ public class MainActivity extends AppCompatActivity {
         tvBpmVal.setTextSize(TypedValue.COMPLEX_UNIT_SP, 38);
         bpmCenter.addView(tvBpmVal);
 
-        TextView tvBpmSmall = new TextView(this);
+        tvBpmSmall = new TextView(this);
         tvBpmSmall.setText("BPM");
-        tvBpmSmall.setTextColor(Color.parseColor("#3D2E0E"));
         tvBpmSmall.setTypeface(null, Typeface.BOLD);
         tvBpmSmall.setLetterSpacing(0.12f);
         tvBpmSmall.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
@@ -1005,9 +1012,9 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout.LayoutParams pulseLp = new LinearLayout.LayoutParams(dp(22), dp(22));
         pulseLp.leftMargin = dp(14);
 
-        bpmRow.addView(btnMinus, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        bpmRow.addView(btnBpmMinus, new LinearLayout.LayoutParams(dp(48), dp(48)));
         bpmRow.addView(bpmCenter);
-        bpmRow.addView(btnPlus, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        bpmRow.addView(btnBpmPlus, new LinearLayout.LayoutParams(dp(48), dp(48)));
         bpmRow.addView(pulseDot, pulseLp);
         plexi.addView(bpmRow, lpMatchWrap(0, 0, 0, dp(4)));
 
@@ -1166,51 +1173,214 @@ public class MainActivity extends AppCompatActivity {
 
     // ---------- Collapsible Main Menu (Secondary Options Tucked Away) ----------
 
-    private void openMainMenu() {
-        String[] items = {
-                "🎸  Afinador de guitarra",
-                "❓  Ayuda: ¿cuándo usar esta escala / acorde?",
-                "🎯  Cambiar nivel (actual: " + userLevel.title + ")",
-                "📊  Progreso de hoy y racha",
-                "🔍  Zoom del mástil: " + (zoomFretboard ? "Activado" : "Desactivado"),
-                "🔢  Etiquetas en el mástil: " + (showFingers ? "Dedos" : "Notas"),
-                "🎵  Nombres de notas: " + (spanishNames ? "Do Re Mi" : "C D E"),
-                "⚙️  Ajustes del amplificador"
-        };
+    private void applyActiveTheme() {
+        if (rootFrame == null) return;
+        if (modernTheme) {
+            rootFrame.setBackgroundColor(MarshallTheme.MOD_BG);
+            headerBar.setBackground(MarshallTheme.createModernHeader(this));
+            titleView.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+            titleView.setTextColor(MarshallTheme.MOD_TEXT);
+            titleView.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT);
+            levelPillTv.setTextColor(MarshallTheme.MOD_MINT);
+            btnMenu.setTextColor(MarshallTheme.MOD_TEXT);
+            btnMenu.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.MOD_DEEP, MarshallTheme.MOD_BORDER, 9, 1));
+            selBlock.setBackground(MarshallTheme.createModernCard(this, 12));
+            bwContainer.setBackground(MarshallTheme.createModernCard(this, 12));
+            tvScaleBanner.setTextColor(MarshallTheme.MOD_TEXT);
+            tvScaleBanner.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.MOD_CARD, MarshallTheme.MOD_BORDER, 10, 1));
+            panelBlock.setBackground(MarshallTheme.createModernCard(this, 14));
+            plexiPlate.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.MOD_DEEP, MarshallTheme.MOD_BORDER, 12, 1));
+            tvBpmVal.setTextColor(MarshallTheme.MOD_TEXT);
+            tvBpmSmall.setTextColor(MarshallTheme.MOD_MUTED);
+            btnBpmMinus.setBackground(MarshallTheme.createModernKnobButton(this));
+            btnBpmMinus.setTextColor(MarshallTheme.MOD_TEXT);
+            btnBpmPlus.setBackground(MarshallTheme.createModernKnobButton(this));
+            btnBpmPlus.setTextColor(MarshallTheme.MOD_TEXT);
+            sbBpm.setThumbTintList(ColorStateList.valueOf(MarshallTheme.MOD_ACCENT));
+            sbBpm.setProgressTintList(ColorStateList.valueOf(MarshallTheme.MOD_ACCENT));
+            sbBpm.setProgressBackgroundTintList(ColorStateList.valueOf(MarshallTheme.MOD_BORDER));
+            btnPrac.setBackground(MarshallTheme.createModernPrimaryButton(this, 12));
+            btnPrac.setTextColor(MarshallTheme.MOD_INK);
+            btnMetro.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.MOD_DEEP, MarshallTheme.MOD_BORDER, 12, 1));
+            btnMetro.setTextColor(MarshallTheme.MOD_TEXT);
+            btnWait.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.MOD_DEEP, MarshallTheme.MOD_BORDER, 12, 1));
+            btnWait.setTextColor(MarshallTheme.MOD_ACCENT_BRIGHT);
+        } else {
+            rootFrame.setBackground(MarshallTheme.createTolexBackground(this));
+            headerBar.setBackground(MarshallTheme.createNameplateHeader(this));
+            titleView.setTypeface(Typeface.create("serif", Typeface.BOLD_ITALIC));
+            titleView.setTextColor(MarshallTheme.COL_CREAM);
+            titleView.setShadowLayer(4f, 0f, 1.5f, Color.BLACK);
+            levelPillTv.setTextColor(MarshallTheme.COL_GOLD);
+            btnMenu.setTextColor(MarshallTheme.COL_GOLD_BRIGHT);
+            btnMenu.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.COL_CHASSIS_DEEP, MarshallTheme.COL_GOLD, 8, 1));
+            selBlock.setBackground(MarshallTheme.createChassisPanel(this, 12));
+            bwContainer.setBackground(MarshallTheme.createGrilleCard(this, 12));
+            tvScaleBanner.setTextColor(MarshallTheme.COL_GOLD_BRIGHT);
+            tvScaleBanner.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.COL_CHASSIS, MarshallTheme.COL_GOLD_DARK, 9, 1));
+            panelBlock.setBackground(MarshallTheme.createChassisPanel(this, 14));
+            plexiPlate.setBackground(MarshallTheme.createPlexiGoldPanel(this, 10));
+            tvBpmVal.setTextColor(MarshallTheme.COL_INK);
+            tvBpmSmall.setTextColor(Color.parseColor("#3D2E0E"));
+            btnBpmMinus.setBackground(MarshallTheme.createKnobButton(this));
+            btnBpmMinus.setTextColor(MarshallTheme.COL_GOLD_BRIGHT);
+            btnBpmPlus.setBackground(MarshallTheme.createKnobButton(this));
+            btnBpmPlus.setTextColor(MarshallTheme.COL_GOLD_BRIGHT);
+            sbBpm.setThumbTintList(ColorStateList.valueOf(MarshallTheme.COL_INK));
+            sbBpm.setProgressTintList(ColorStateList.valueOf(MarshallTheme.COL_INK));
+            sbBpm.setProgressBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#6E541A")));
+            btnPrac.setBackground(MarshallTheme.createGoldPrimaryButton(this, 10));
+            btnPrac.setTextColor(MarshallTheme.COL_INK);
+            btnMetro.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.COL_CHASSIS_DEEP, MarshallTheme.COL_GOLD, 10, 1));
+            btnMetro.setTextColor(MarshallTheme.COL_CREAM);
+            btnWait.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.COL_CHASSIS_DEEP, MarshallTheme.COL_GOLD, 10, 1));
+            btnWait.setTextColor(MarshallTheme.COL_GOLD_BRIGHT);
+        }
+        if (fretboardView != null) {
+            fretboardView.setModernTheme(modernTheme);
+        }
+        if (tabEsc != null) styleTab(tabEsc, "esc".equals(mode));
+        if (tabArp != null) styleTab(tabArp, "arp".equals(mode));
+        if (tabPrg != null) styleTab(tabPrg, "prg".equals(mode));
+    }
 
-        new AlertDialog.Builder(this)
+    private void openMainMenu() {
+        LinearLayout sheet = new LinearLayout(this);
+        sheet.setOrientation(LinearLayout.VERTICAL);
+        sheet.setBackground(MarshallTheme.createModernCard(this, 14));
+        sheet.setPadding(dp(16), dp(14), dp(16), dp(12));
+
+        // Apariencia pill switcher (Moderno | Marshall)
+        TextView appLbl = new TextView(this);
+        appLbl.setText("APARIENCIA");
+        appLbl.setTextColor(MarshallTheme.MOD_MUTED);
+        appLbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        appLbl.setTypeface(null, Typeface.BOLD);
+        appLbl.setLetterSpacing(0.06f);
+        sheet.addView(appLbl, lpMatchWrap(dp(2), 0, 0, dp(6)));
+
+        LinearLayout themeRow = new LinearLayout(this);
+        themeRow.setOrientation(LinearLayout.HORIZONTAL);
+        AlertDialog[] dialogHolder = new AlertDialog[1];
+
+        Button btnModern = makeThemePill("Moderno", modernTheme, () -> {
+            modernTheme = true;
+            persistSession();
+            applyActiveTheme();
+            if (dialogHolder[0] != null) dialogHolder[0].dismiss();
+        });
+        Button btnMarshall = makeThemePill("Marshall", !modernTheme, () -> {
+            modernTheme = false;
+            persistSession();
+            applyActiveTheme();
+            if (dialogHolder[0] != null) dialogHolder[0].dismiss();
+        });
+        addWeighted(themeRow, btnModern, 1f, 0, 0, dp(8), 0);
+        addWeighted(themeRow, btnMarshall, 1f, 0, 0, 0, 0);
+        sheet.addView(themeRow, lpMatchWrap(0, 0, 0, dp(12)));
+
+        // Clean menu action rows
+        sheet.addView(makeMenuRow("🎸  Afinador de guitarra", "", () -> {
+            if (dialogHolder[0] != null) dialogHolder[0].dismiss();
+            openTuner();
+        }));
+        sheet.addView(makeMenuRow("❓  Ayuda: ¿cuándo usar esta escala?", "", () -> {
+            if (dialogHolder[0] != null) dialogHolder[0].dismiss();
+            openHelpDialog();
+        }));
+        sheet.addView(makeMenuRow("🎯  Cambiar nivel", userLevel.title, () -> {
+            if (dialogHolder[0] != null) dialogHolder[0].dismiss();
+            openLevelPickerDialog();
+        }));
+        sheet.addView(makeMenuRow("📊  Progreso de hoy y racha",
+                PracticeTracker.formatMMSS(tracker.getTodaySeconds()) + " · " + tracker.getStreakDays() + "d", () -> {
+            if (dialogHolder[0] != null) dialogHolder[0].dismiss();
+            openProgressDialog();
+        }));
+        sheet.addView(makeMenuRow("🔍  Zoom del mástil", zoomFretboard ? "Sí" : "No", () -> {
+            zoomFretboard = !zoomFretboard;
+            persistSession();
+            fretboardView.setState(curBundle, pos, -1, -1,
+                    waitMode ? waitResults : null, showFingers, spanishNames, zoomFretboard);
+            fretboardView.requestLayout();
+            if (dialogHolder[0] != null) dialogHolder[0].dismiss();
+        }));
+        sheet.addView(makeMenuRow("🔢  Etiquetas en el mástil", showFingers ? "Dedos" : "Notas", () -> {
+            showFingers = !showFingers;
+            persistSession();
+            lastSig = "";
+            if (!running) refresh();
+            if (dialogHolder[0] != null) dialogHolder[0].dismiss();
+        }));
+        sheet.addView(makeMenuRow("🎵  Nombres de notas", spanishNames ? "Do Re Mi" : "C D E", () -> {
+            spanishNames = !spanishNames;
+            populateSelectors();
+            persistSession();
+            lastSig = "";
+            if (!running) refresh();
+            if (dialogHolder[0] != null) dialogHolder[0].dismiss();
+        }));
+        sheet.addView(makeMenuRow("⚙️  Ajustes de sonido", "", () -> {
+            if (dialogHolder[0] != null) dialogHolder[0].dismiss();
+            openAmpSettingsDialog();
+        }));
+
+        dialogHolder[0] = new AlertDialog.Builder(this)
                 .setTitle("Menú")
-                .setItems(items, (dialog, which) -> {
-                    switch (which) {
-                        case 0: openTuner(); break;
-                        case 1: openHelpDialog(); break;
-                        case 2: openLevelPickerDialog(); break;
-                        case 3: openProgressDialog(); break;
-                        case 4:
-                            zoomFretboard = !zoomFretboard;
-                            persistSession();
-                            fretboardView.setState(curBundle, pos, -1, -1,
-                                    waitMode ? waitResults : null, showFingers, spanishNames, zoomFretboard);
-                            fretboardView.requestLayout();
-                            break;
-                        case 5:
-                            showFingers = !showFingers;
-                            persistSession();
-                            lastSig = "";
-                            if (!running) refresh();
-                            break;
-                        case 6:
-                            spanishNames = !spanishNames;
-                            populateSelectors();
-                            persistSession();
-                            lastSig = "";
-                            if (!running) refresh();
-                            break;
-                        case 7: openAmpSettingsDialog(); break;
-                    }
-                })
+                .setView(sheet)
                 .setNegativeButton("Cerrar", null)
-                .show();
+                .create();
+        dialogHolder[0].show();
+    }
+
+    private Button makeThemePill(String label, boolean selected, Runnable onClick) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        b.setTypeface(null, Typeface.BOLD);
+        b.setMinHeight(dp(44));
+        b.setPadding(dp(8), dp(10), dp(8), dp(10));
+        if (selected) {
+            if ("Marshall".equals(label)) {
+                b.setBackground(MarshallTheme.createGoldPrimaryButton(this, 10));
+            } else {
+                b.setBackground(MarshallTheme.createModernPrimaryButton(this, 10));
+            }
+            b.setTextColor(MarshallTheme.MOD_INK);
+        } else {
+            b.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.MOD_DEEP,
+                    "Marshall".equals(label) ? MarshallTheme.COL_GOLD : MarshallTheme.MOD_BORDER, 10, 1));
+            b.setTextColor("Marshall".equals(label) ? MarshallTheme.COL_GOLD_BRIGHT : MarshallTheme.MOD_TEXT);
+        }
+        b.setOnClickListener(v -> onClick.run());
+        return b;
+    }
+
+    private View makeMenuRow(String label, String badge, Runnable onClick) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(8), dp(12), dp(8), dp(12));
+        row.setClickable(true);
+        row.setFocusable(true);
+        row.setOnClickListener(v -> onClick.run());
+
+        TextView tv = new TextView(this);
+        tv.setText(label);
+        tv.setTextColor(MarshallTheme.MOD_TEXT);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        row.addView(tv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        if (!badge.isEmpty()) {
+            TextView bv = new TextView(this);
+            bv.setText(badge);
+            bv.setTextColor(MarshallTheme.MOD_MINT);
+            bv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            bv.setTypeface(null, Typeface.BOLD);
+            row.addView(bv);
+        }
+        return row;
     }
 
     private void openLevelPickerDialog() {
@@ -1242,25 +1412,23 @@ public class MainActivity extends AppCompatActivity {
         StringBuilder body = new StringBuilder();
         if ("arp".equals(mode)) {
             MusicTheory.ChordDef cd = MusicTheory.CHORDS[chordIdx];
-            title = "Arpegio: " + MusicTheory.noteName(root, spanishNames) + " " + cd.name;
+            title = "Improvisar · " + MusicTheory.noteName(root, spanishNames) + " " + cd.name;
             body.append(cd.usage).append("\n\n");
-            body.append("Consejo: toca las notas del arpegio sobre el acorde que le da nombre para sonar siempre armónico y melódico.");
+            body.append("Tip de fraseo: resalta la 3ª y la 7ª del acorde en los tiempos fuertes para que el solo 'dibuje' la armonía.");
         } else if ("prg".equals(mode)) {
             MusicTheory.ProgDef pd = MusicTheory.PROGRESSIONS[progIdx];
-            title = "Progresión: " + pd.name;
-            body.append(pd.usage).append("\n\n");
-            body.append("Escala seleccionada: ").append(MusicTheory.SCALES[scaleIdx].name).append("\n");
+            title = "Improvisar · " + pd.name;
+            body.append("PROGRESIÓN\n").append(pd.usage).append("\n\n");
+            body.append("ESCALA: ").append(MusicTheory.SCALES[scaleIdx].name).append("\n");
             body.append(MusicTheory.SCALES[scaleIdx].usage).append("\n\n");
-            body.append("Notas a evitar (!): en el diapasón se marcan en rojo las notas que chocan con la 3ª o 5ª del acorde actual. Puedes usarlas de paso, pero evita terminar frases largas en ellas.");
+            body.append("NOTAS A EVITAR (!)\nEn el mástil se marcan en rojo las notas que chocan con la 3ª o 5ª del acorde actual. Úsalas de paso rápido, pero resuelve tus frases en notas del acorde.");
         } else {
             MusicTheory.ScaleDef sd = MusicTheory.SCALES[scaleIdx];
-            title = "Escala: " + MusicTheory.noteName(root, spanishNames) + " " + sd.name;
+            title = "Improvisar · " + MusicTheory.noteName(root, spanishNames) + " " + sd.name;
             body.append(sd.usage).append("\n\n");
             if (diatonicModeExercise) {
-                body.append("Ejercicio de modos diatónicos: repites ").append(diatonicReps)
-                        .append(" vueltas en cada grado (I → II → III...) manteniendo las mismas notas de la tonalidad padre.");
-            } else {
-                body.append("Consejo: activa «Octava a octava (3 cuerdas)» para memorizar el sonido de cada escala con facilidad.");
+                body.append("EJERCICIO MODOS IDA Y VUELTA\nRepites ").append(diatonicReps)
+                        .append(" vueltas en cada grado subiendo (↑ I → II → III → ...) y regresando bajando (↓ ... → II → I), para entrenar el oído y los dedos en toda la tonalidad.");
             }
         }
         new AlertDialog.Builder(this)
@@ -1845,12 +2013,22 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void styleTab(Button b, boolean active) {
-        if (active) {
-            b.setBackground(MarshallTheme.createActiveTabButton(this, 8));
-            b.setTextColor(MarshallTheme.COL_INK);
+        if (modernTheme) {
+            if (active) {
+                b.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.MOD_DEEP, MarshallTheme.MOD_ACCENT, 8, 2));
+                b.setTextColor(MarshallTheme.MOD_TEXT);
+            } else {
+                b.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.MOD_DEEP, MarshallTheme.MOD_BORDER, 8, 1));
+                b.setTextColor(MarshallTheme.MOD_MUTED);
+            }
         } else {
-            b.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.COL_CHASSIS_DEEP, MarshallTheme.COL_GOLD_DARK, 8, 1));
-            b.setTextColor(MarshallTheme.COL_CREAM);
+            if (active) {
+                b.setBackground(MarshallTheme.createActiveTabButton(this, 8));
+                b.setTextColor(MarshallTheme.COL_INK);
+            } else {
+                b.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.COL_CHASSIS_DEEP, MarshallTheme.COL_GOLD_DARK, 8, 1));
+                b.setTextColor(MarshallTheme.COL_CREAM);
+            }
         }
     }
 
@@ -2081,7 +2259,7 @@ public class MainActivity extends AppCompatActivity {
 
         setSpinnerItems(spSpan, new String[]{"6 cuerdas (completo)", "Octava a octava (3 cuerdas)"}, octave3Str ? 1 : 0);
 
-        setSpinnerItems(spEscMode, new String[]{"Escala normal", "Subir modos (diatónico)"}, diatonicModeExercise ? 1 : 0);
+        setSpinnerItems(spEscMode, new String[]{"Escala normal", "Modos (ida y vuelta)"}, diatonicModeExercise ? 1 : 0);
         String[] repLabels = {"2 vueltas", "3 vueltas", "5 vueltas", "8 vueltas"};
         setSpinnerItems(spDiatonicReps, repLabels, indexOfInt(DIATONIC_REP_OPTIONS, diatonicReps));
 
@@ -2232,7 +2410,7 @@ public class MainActivity extends AppCompatActivity {
         boolean isArp = "arp".equals(mode);
         boolean isPrg = "prg".equals(mode);
         boolean isPrgArp = isPrg && "arp".equals(pracType);
-        boolean allowDiatonic = isEsc && userLevel != MusicTheory.Level.BEGINNER;
+        boolean allowDiatonic = isEsc; // Always visible in Escalas for all levels!
 
         styleTab(tabEsc, isEsc);
         styleTab(tabArp, isArp);
@@ -2265,11 +2443,8 @@ public class MainActivity extends AppCompatActivity {
         btnPrac.setText(running && practicing && !waitMode ? "Detener" : "Practicar");
         btnWait.setText(running && waitMode ? "Detener «Espera mi nota»" : "Espera mi nota (sin metrónomo)");
         btnSkipWait.setVisibility(running && waitMode ? View.VISIBLE : View.GONE);
-        powerJewel.setBackground(MarshallTheme.createJewelLamp(
-                this,
-                running ? MarshallTheme.COL_JEWEL_RED : MarshallTheme.COL_JEWEL_DARK,
-                MarshallTheme.COL_GOLD
-        ));
+        ensureJewelDrawables();
+        powerJewel.setBackground(running ? pwrOnDrawable : pwrOffDrawable);
     }
 
     private void onParamChanged() {
@@ -2305,22 +2480,22 @@ public class MainActivity extends AppCompatActivity {
         String rtName = MusicTheory.noteName(b.root, spanishNames);
         if ("arp".equals(mode)) {
             MusicTheory.ChordDef cd = MusicTheory.CHORDS[chordIdx];
-            tvScaleBanner.setText("Arpegio: " + rtName + " " + cd.name);
+            tvScaleBanner.setText("Arpegio: " + rtName + " " + cd.name + "  ⓘ");
         } else if ("prg".equals(mode)) {
             String chordLabel = (activeCi >= 0 && activeCi < curProg.names.size())
                     ? curProg.names.get(activeCi)
                     : MusicTheory.noteName(root, spanishNames);
             if ("arp".equals(pracType)) {
-                tvScaleBanner.setText("Arpegio sobre " + chordLabel + " · " + rtName);
+                tvScaleBanner.setText("Arpegio sobre " + chordLabel + " · " + rtName + "  ⓘ");
             } else {
                 String modeName = b.modeLabel != null ? b.modeLabel : MusicTheory.SCALES[scaleIdx].name;
-                tvScaleBanner.setText("Sobre " + chordLabel + ": " + rtName + " " + modeName);
+                tvScaleBanner.setText("Sobre " + chordLabel + ": " + rtName + " " + modeName + "  ⓘ");
             }
         } else {
             if (diatonicModeExercise && b.modeLabel != null) {
-                tvScaleBanner.setText("Modo " + b.modeLabel + " (" + rtName + ")");
+                tvScaleBanner.setText(b.modeLabel + " (" + rtName + ")  ⓘ");
             } else {
-                tvScaleBanner.setText("Escala: " + rtName + " " + MusicTheory.SCALES[scaleIdx].name);
+                tvScaleBanner.setText("Escala: " + rtName + " " + MusicTheory.SCALES[scaleIdx].name + "  ⓘ");
             }
         }
 
@@ -2345,8 +2520,8 @@ public class MainActivity extends AppCompatActivity {
         if ("esc".equals(mode) && curBundle.pattern != null) {
             MusicTheory.Pattern p = curBundle.pattern;
             if (diatonicModeExercise && !diatonicModesList.isEmpty()) {
-                tvPosInfo.setText("Grado " + (diatonicDegreeIdx + 1) + "/" + diatonicModesList.size()
-                        + " · " + diatonicReps + " vueltas cada modo · ◀ ▶ cambia grado");
+                tvPosInfo.setText("Ida y vuelta · paso " + (diatonicDegreeIdx + 1) + "/" + diatonicModesList.size()
+                        + " · " + diatonicReps + " vueltas cada modo · ◀ ▶ cambia");
             } else if (p.octave3Str) {
                 tvPosInfo.setText("Octava " + (6 - p.minStr) + "ª–" + (6 - p.maxStr) + "ª · trastes " + p.minF + "–" + p.maxF);
             } else {
@@ -2366,6 +2541,8 @@ public class MainActivity extends AppCompatActivity {
 
         fretboardView.setState(curBundle, pos, -1, -1, null, showFingers, spanishNames, zoomFretboard);
         drawSeqStrip(-1, null);
+        // Pre-warm audio buffers asynchronously so Practicar starts instantaneously
+        if (guideOn) preloadAudio();
 
         if ("prg".equals(mode)) {
             tvNow.setText("Progresión de " + curProg.names.size() + " acordes · pulsa Practicar.");
@@ -2720,9 +2897,12 @@ public class MainActivity extends AppCompatActivity {
         double td = audio.getCurrentTimeSec() - latMs / 1000.0;
         int m = -1;
         int p = pitchDetector.getLatestMidi();
-        if (p > 0 && p == lastP) m = p;
+        if (p != lastP) {
+            tvHeard.setText("Escucho: " + (p > 0 ? MusicTheory.noteName(p, spanishNames) : "—"));
+        } else if (p > 0) {
+            m = p;
+        }
         lastP = p;
-        tvHeard.setText("Escucho: " + (p > 0 ? MusicTheory.noteName(p, spanishNames) : "—"));
 
         for (StepEvent s : steps) {
             if (s.res != null) continue;
@@ -2783,7 +2963,9 @@ public class MainActivity extends AppCompatActivity {
         if ("esc".equals(mode) && diatonicModeExercise && !diatonicModesList.isEmpty()) {
             int modeIdx = cur.grp / 100;
             int rep = (cur.grp % 100) + 1;
-            return "Modo " + (modeIdx + 1) + "/" + diatonicModesList.size() + " · vuelta " + rep + "/" + diatonicReps;
+            String dir = cur.bundle.modeLabel != null && cur.bundle.modeLabel.startsWith("↓") ? "Vuelta" : "Ida";
+            return dir + " · paso " + (modeIdx + 1) + "/" + diatonicModesList.size()
+                    + " · repetición " + rep + "/" + diatonicReps;
         }
         if (!micOK) return "Modo guiado: sigue el pulso y memoriza la figura.";
         if (!canEvaluate()) return "Evaluación en pausa mientras suena el altavoz.";
@@ -2797,12 +2979,25 @@ public class MainActivity extends AppCompatActivity {
         return sb.toString();
     }
 
+    private android.graphics.drawable.Drawable jewelRedDrawable;
+    private android.graphics.drawable.Drawable jewelGoldDrawable;
+    private android.graphics.drawable.Drawable jewelDarkDrawable;
+    private android.graphics.drawable.Drawable pwrOnDrawable;
+    private android.graphics.drawable.Drawable pwrOffDrawable;
+
+    private void ensureJewelDrawables() {
+        if (jewelRedDrawable == null) {
+            jewelRedDrawable = MarshallTheme.createJewelLamp(this, MarshallTheme.COL_JEWEL_RED, MarshallTheme.COL_INK);
+            jewelGoldDrawable = MarshallTheme.createJewelLamp(this, MarshallTheme.COL_GOLD_BRIGHT, MarshallTheme.COL_INK);
+            jewelDarkDrawable = MarshallTheme.createJewelLamp(this, MarshallTheme.COL_JEWEL_DARK, MarshallTheme.COL_INK);
+            pwrOnDrawable = MarshallTheme.createJewelLamp(this, MarshallTheme.COL_JEWEL_RED, MarshallTheme.COL_GOLD);
+            pwrOffDrawable = MarshallTheme.createJewelLamp(this, MarshallTheme.COL_JEWEL_DARK, MarshallTheme.COL_GOLD);
+        }
+    }
+
     private void animateBeatPulse(boolean accent) {
-        pulseDot.setBackground(MarshallTheme.createJewelLamp(
-                this,
-                accent ? MarshallTheme.COL_JEWEL_RED : MarshallTheme.COL_GOLD_BRIGHT,
-                MarshallTheme.COL_INK
-        ));
+        ensureJewelDrawables();
+        pulseDot.setBackground(accent ? jewelRedDrawable : jewelGoldDrawable);
         pulseDot.animate().cancel();
         pulseDot.setAlpha(1f);
         pulseDot.setScaleX(1.45f);
@@ -2859,9 +3054,6 @@ public class MainActivity extends AppCompatActivity {
 
         checkRoundCompletion(cur.rd);
 
-        curBundle = cur.bundle;
-        updateScaleAndAvoidBanners(curBundle, "prg".equals(mode) ? cur.ci : -1);
-
         Map<Integer, String> rm = new HashMap<>();
         StringBuilder sig = new StringBuilder().append(cur.g).append('|');
         for (StepEvent s : steps) {
@@ -2873,6 +3065,10 @@ public class MainActivity extends AppCompatActivity {
         String sigStr = sig.toString();
         if (sigStr.equals(lastSig)) return;
         lastSig = sigStr;
+
+        // Only update banners, fretboard, and sequence strip when the active note or result actually changes!
+        curBundle = cur.bundle;
+        updateScaleAndAvoidBanners(curBundle, "prg".equals(mode) ? cur.ci : -1);
 
         MusicTheory.NotePos q = cur.note;
         int nextK = (cur.k + 1) % curBundle.seq.size();

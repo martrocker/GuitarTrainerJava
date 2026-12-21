@@ -11,6 +11,8 @@ import java.util.List;
 import java.util.Random;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -53,6 +55,11 @@ public final class AudioEngine {
     private final ConcurrentLinkedQueue<Voice> incoming = new ConcurrentLinkedQueue<>();
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final AtomicInteger currentSession = new AtomicInteger(1);
+    private final ExecutorService synthExecutor = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "GuitarSynthWorker");
+        t.setPriority(Thread.NORM_PRIORITY - 1);
+        return t;
+    });
 
     private AudioTrack track;
     private Thread renderThread;
@@ -152,7 +159,20 @@ public final class AudioEngine {
     }
 
     public void preloadNote(int midi, String timbre) {
-        getKsBuffer(midi, timbre);
+        String key = timbre + midi;
+        if (ksCache.containsKey(key)) return;
+        synthExecutor.execute(() -> getKsBuffer(midi, timbre));
+    }
+
+    public void preloadNotesAsync(Iterable<Integer> midis, String timbre) {
+        for (int midi : midis) {
+            preloadNote(midi, timbre);
+        }
+    }
+
+    public void shutdown() {
+        stop();
+        synthExecutor.shutdownNow();
     }
 
     public void scheduleClick(double timeSec, boolean accent) {
@@ -165,13 +185,28 @@ public final class AudioEngine {
 
     public void scheduleNote(int midi, double timeSec, double holdSec, float vol, float pan, String timbre) {
         if (!running.get() || vol <= 0.001f) return;
-        float[] buf = getKsBuffer(midi, timbre);
+        String key = timbre + midi;
+        float[] buf = ksCache.get(key);
+        if (buf == null) {
+            // Synthesize asynchronously so the UI thread never freezes on a cache miss
+            final int sess = currentSession.get();
+            synthExecutor.execute(() -> {
+                float[] ready = getKsBuffer(midi, timbre);
+                if (!running.get() || currentSession.get() != sess) return;
+                enqueueVoice(ready, timeSec, holdSec, vol, pan, sess);
+            });
+            return;
+        }
+        enqueueVoice(buf, timeSec, holdSec, vol, pan, currentSession.get());
+    }
+
+    private void enqueueVoice(float[] buf, double timeSec, double holdSec, float vol, float pan, int sess) {
         long sf = Math.max(writtenFrames, Math.round(timeSec * SAMPLE_RATE));
         int holdFrames = Math.max(256, (int) Math.round(holdSec * SAMPLE_RATE));
         float p = Math.max(-1f, Math.min(1f, pan));
         float gL = vol * (float) Math.cos((p + 1f) * Math.PI * 0.25);
         float gR = vol * (float) Math.sin((p + 1f) * Math.PI * 0.25);
-        incoming.add(new Voice(buf, sf, holdFrames, gL, gR, currentSession.get(), false));
+        incoming.add(new Voice(buf, sf, holdFrames, gL, gR, sess, false));
     }
 
     public void scheduleStrum(int[] voicing, double timeSec, double holdSec, float vol, String timbre) {
@@ -327,8 +362,8 @@ public final class AudioEngine {
      */
     private static float[] ksRaw(int midi, String tm, int sr) {
         double f = 440.0 * Math.pow(2.0, (midi - 69) / 12.0);
-        double t60 = "bs".equals(tm) ? 2.2 : ("ac".equals(tm) ? 2.4 : 3.4);
-        int n = (int) Math.floor(sr * Math.min(t60 + 0.6, 3.0));
+        double t60 = "bs".equals(tm) ? 1.6 : ("ac".equals(tm) ? 1.6 : 2.0);
+        int n = (int) Math.floor(sr * Math.min(t60 + 0.2, 1.8));
         double d = sr / f - 0.5;
         int len = Math.max(2, (int) Math.floor(d - 0.5));
         double fr = d - len;
