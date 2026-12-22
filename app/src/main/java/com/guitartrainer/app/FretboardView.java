@@ -58,7 +58,10 @@ public final class FretboardView extends View {
     private static final int COL_AVOID = Color.parseColor("#E05353");
 
     private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint woodTexPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private android.graphics.BitmapShader rosewoodShader;
+    private boolean rosewoodChecked = false;
     private final Paint dashPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint avoidDashPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -285,11 +288,24 @@ public final class FretboardView extends View {
         int colFret = modernTheme ? Color.parseColor("#3B4354") : COL_FRET;
         int colNut = modernTheme ? Color.parseColor("#E8ECF2") : COL_NUT;
 
-        // Fretboard wood + binding lines
+        // Fretboard wood + binding lines (uses Nano Banana rosewood texture in Marshall mode when present)
         neckRect.set(X_GUTTER, 14f, X_RIGHT, 193f);
-        fillPaint.setColor(colWood);
-        fillPaint.setAlpha(255);
-        canvas.drawRoundRect(neckRect, modernTheme ? 6f : 4f, modernTheme ? 6f : 4f, fillPaint);
+        if (!modernTheme && !rosewoodChecked) {
+            rosewoodChecked = true;
+            android.graphics.Bitmap rw = MarshallTheme.getRosewoodTexture(getContext());
+            if (rw != null) {
+                rosewoodShader = new android.graphics.BitmapShader(
+                        rw, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP);
+                woodTexPaint.setShader(rosewoodShader);
+            }
+        }
+        if (!modernTheme && rosewoodShader != null) {
+            canvas.drawRoundRect(neckRect, 4f, 4f, woodTexPaint);
+        } else {
+            fillPaint.setColor(colWood);
+            fillPaint.setAlpha(255);
+            canvas.drawRoundRect(neckRect, modernTheme ? 6f : 4f, modernTheme ? 6f : 4f, fillPaint);
+        }
 
         strokePaint.setColor(colBinding);
         strokePaint.setAlpha(modernTheme ? 200 : 160);

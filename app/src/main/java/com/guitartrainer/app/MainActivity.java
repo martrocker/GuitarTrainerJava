@@ -643,13 +643,15 @@ public class MainActivity extends AppCompatActivity {
         headerBar.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
 
         btnMenu = new Button(this);
-        btnMenu.setText("≡ Menú");
+        btnMenu.setText("Menú");
         btnMenu.setAllCaps(false);
         btnMenu.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        btnMenu.setTypeface(null, Typeface.BOLD);
+        btnMenu.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         btnMenu.setTextColor(MarshallTheme.COL_GOLD_BRIGHT);
         btnMenu.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.COL_CHASSIS_DEEP, MarshallTheme.COL_GOLD, 8, 1));
-        btnMenu.setPadding(dp(12), dp(7), dp(12), dp(7));
+        btnMenu.setCompoundDrawablePadding(dp(6));
+        setTintedStartIcon(btnMenu, R.drawable.ic_menu, MarshallTheme.MOD_TEXT, 18);
+        btnMenu.setPadding(dp(11), dp(7), dp(12), dp(7));
         btnMenu.setMinHeight(dp(40));
         btnMenu.setMinimumHeight(dp(40));
         btnMenu.setOnClickListener(v -> openMainMenu());
@@ -990,6 +992,8 @@ public class MainActivity extends AppCompatActivity {
         tvAvoidBanner.setTypeface(null, Typeface.BOLD);
         tvAvoidBanner.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         tvAvoidBanner.setGravity(Gravity.CENTER);
+        tvAvoidBanner.setCompoundDrawablePadding(dp(6));
+        setTintedStartIcon(tvAvoidBanner, R.drawable.ic_warning, Color.parseColor("#FF8080"), 15);
         tvAvoidBanner.setBackground(MarshallTheme.roundedBox(this, Color.parseColor("#3A1A1A"), Color.parseColor("#C94A4A"), 8, 1));
         tvAvoidBanner.setPadding(dp(10), dp(5), dp(10), dp(5));
         tvAvoidBanner.setVisibility(View.GONE);
@@ -1480,24 +1484,24 @@ public class MainActivity extends AppCompatActivity {
         addWeighted(themeRow, btnMarshall, 1f, 0, 0, 0, 0);
         sheet.addView(themeRow, lpMatchWrap(0, 0, 0, dp(10)));
 
-        sheet.addView(makeMenuRow("🎸  Afinador de guitarra", "", () -> {
+        sheet.addView(makeMenuRow(R.drawable.ic_tuner, "Afinador de guitarra", "", () -> {
             if (dialogHolder[0] != null) dialogHolder[0].dismiss();
             openTuner();
         }));
-        sheet.addView(makeMenuRow("❓  Ayuda: ¿cuándo usar esta escala?", "", () -> {
+        sheet.addView(makeMenuRow(R.drawable.ic_help, "Ayuda: ¿cuándo usar esta escala?", "", () -> {
             if (dialogHolder[0] != null) dialogHolder[0].dismiss();
             openHelpDialog();
         }));
-        sheet.addView(makeMenuRow("🎯  Cambiar nivel", userLevel.title, () -> {
+        sheet.addView(makeMenuRow(R.drawable.ic_level, "Cambiar nivel", userLevel.title, () -> {
             if (dialogHolder[0] != null) dialogHolder[0].dismiss();
             openLevelPickerDialog();
         }));
-        sheet.addView(makeMenuRow("📊  Progreso de hoy y racha",
+        sheet.addView(makeMenuRow(R.drawable.ic_progress, "Progreso de hoy y racha",
                 PracticeTracker.formatMMSS(tracker.getTodaySeconds()) + " · " + tracker.getStreakDays() + "d", () -> {
             if (dialogHolder[0] != null) dialogHolder[0].dismiss();
             openProgressDialog();
         }));
-        sheet.addView(makeMenuRow("🔍  Zoom del mástil", zoomFretboard ? "Sí" : "No", () -> {
+        sheet.addView(makeMenuRow(R.drawable.ic_zoom, "Zoom del mástil", zoomFretboard ? "Sí" : "No", () -> {
             zoomFretboard = !zoomFretboard;
             persistSession();
             fretboardView.setState(curBundle, pos, -1, -1,
@@ -1505,14 +1509,14 @@ public class MainActivity extends AppCompatActivity {
             fretboardView.requestLayout();
             if (dialogHolder[0] != null) dialogHolder[0].dismiss();
         }));
-        sheet.addView(makeMenuRow("🔢  Etiquetas en el mástil", showFingers ? "Dedos" : "Notas", () -> {
+        sheet.addView(makeMenuRow(R.drawable.ic_labels, "Etiquetas en el mástil", showFingers ? "Dedos" : "Notas", () -> {
             showFingers = !showFingers;
             persistSession();
             lastSig = "";
             if (!running) refresh();
             if (dialogHolder[0] != null) dialogHolder[0].dismiss();
         }));
-        sheet.addView(makeMenuRow("🎵  Nombres de notas", spanishNames ? "Do Re Mi" : "C D E", () -> {
+        sheet.addView(makeMenuRow(R.drawable.ic_note, "Nombres de notas", spanishNames ? "Do Re Mi" : "C D E", () -> {
             spanishNames = !spanishNames;
             populateSelectors();
             persistSession();
@@ -1520,7 +1524,7 @@ public class MainActivity extends AppCompatActivity {
             if (!running) refresh();
             if (dialogHolder[0] != null) dialogHolder[0].dismiss();
         }));
-        sheet.addView(makeMenuRow("⚙️  Ajustes de sonido", "", () -> {
+        sheet.addView(makeMenuRow(R.drawable.ic_settings, "Ajustes de sonido", "", () -> {
             if (dialogHolder[0] != null) dialogHolder[0].dismiss();
             openAmpSettingsDialog();
         }));
@@ -1553,27 +1557,46 @@ public class MainActivity extends AppCompatActivity {
         return b;
     }
 
-    private View makeMenuRow(String label, String badge, Runnable onClick) {
+    private void setTintedStartIcon(TextView tv, int resId, int color, int sizeDp) {
+        android.graphics.drawable.Drawable d = ContextCompat.getDrawable(this, resId);
+        if (d != null) {
+            d = d.mutate();
+            d.setTint(color);
+            int px = dp(sizeDp);
+            d.setBounds(0, 0, px, px);
+            tv.setCompoundDrawables(d, null, null, null);
+        }
+    }
+
+    private View makeMenuRow(int iconRes, String label, String badge, Runnable onClick) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(8), dp(12), dp(8), dp(12));
+        row.setPadding(dp(8), dp(11), dp(8), dp(11));
         row.setClickable(true);
         row.setFocusable(true);
         row.setOnClickListener(v -> onClick.run());
 
+        android.widget.ImageView iv = new android.widget.ImageView(this);
+        iv.setImageResource(iconRes);
+        iv.setColorFilter(modernTheme ? MarshallTheme.MOD_ACCENT : MarshallTheme.COL_GOLD);
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(20), dp(20));
+        ilp.rightMargin = dp(12);
+        row.addView(iv, ilp);
+
         TextView tv = new TextView(this);
         tv.setText(label);
-        tv.setTextColor(MarshallTheme.MOD_TEXT);
+        tv.setTextColor(modernTheme ? MarshallTheme.MOD_TEXT : MarshallTheme.COL_CREAM);
+        tv.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         row.addView(tv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         if (!badge.isEmpty()) {
             TextView bv = new TextView(this);
             bv.setText(badge);
-            bv.setTextColor(MarshallTheme.MOD_MINT);
+            bv.setTextColor(modernTheme ? MarshallTheme.MOD_MINT : MarshallTheme.COL_GOLD_BRIGHT);
             bv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-            bv.setTypeface(null, Typeface.BOLD);
+            bv.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
             row.addView(bv);
         }
         return row;
@@ -2735,28 +2758,28 @@ public class MainActivity extends AppCompatActivity {
         String rtName = MusicTheory.noteName(b.root, spanishNames);
         if ("arp".equals(mode)) {
             MusicTheory.ChordDef cd = MusicTheory.CHORDS[chordIdx];
-            tvScaleBanner.setText("Arpegio: " + rtName + " " + cd.name + "  ⓘ");
+            tvScaleBanner.setText("Arpegio: " + rtName + " " + cd.name);
         } else if ("prg".equals(mode)) {
             String chordLabel = (activeCi >= 0 && activeCi < curProg.names.size())
                     ? curProg.names.get(activeCi)
                     : MusicTheory.noteName(root, spanishNames);
             if ("arp".equals(pracType)) {
-                tvScaleBanner.setText("Arpegio sobre " + chordLabel + " · " + rtName + "  ⓘ");
+                tvScaleBanner.setText("Arpegio sobre " + chordLabel + " · " + rtName);
             } else {
                 String modeName = b.modeLabel != null ? b.modeLabel : MusicTheory.SCALES[scaleIdx].name;
-                tvScaleBanner.setText("Sobre " + chordLabel + ": " + rtName + " " + modeName + "  ⓘ");
+                tvScaleBanner.setText("Sobre " + chordLabel + ": " + rtName + " " + modeName);
             }
         } else {
             if (diatonicModeExercise && b.modeLabel != null) {
-                tvScaleBanner.setText(b.modeLabel + " (" + rtName + ")  ⓘ");
+                tvScaleBanner.setText(b.modeLabel + " (" + rtName + ")");
             } else {
-                tvScaleBanner.setText("Escala: " + rtName + " " + MusicTheory.SCALES[scaleIdx].name + "  ⓘ");
+                tvScaleBanner.setText("Escala: " + rtName + " " + MusicTheory.SCALES[scaleIdx].name);
             }
         }
 
         if (b.avoidNoteReason != null && !b.avoidNoteReason.isEmpty()) {
             tvAvoidBanner.setVisibility(View.VISIBLE);
-            tvAvoidBanner.setText("⚠ " + b.avoidNoteReason);
+            tvAvoidBanner.setText(b.avoidNoteReason);
         } else {
             tvAvoidBanner.setVisibility(View.GONE);
         }

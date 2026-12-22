@@ -85,6 +85,15 @@ public final class MarshallTheme {
      */
     public static Drawable createTolexBackground(Context ctx) {
         if (tolexTile == null) {
+            int resId = ctx.getResources().getIdentifier("tex_tolex", "drawable", ctx.getPackageName());
+            if (resId != 0) {
+                Bitmap loaded = android.graphics.BitmapFactory.decodeResource(ctx.getResources(), resId);
+                if (loaded != null) {
+                    tolexTile = Bitmap.createScaledBitmap(loaded, 384, 384, true);
+                }
+            }
+        }
+        if (tolexTile == null) {
             int size = 128;
             Bitmap bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
             Canvas c = new Canvas(bmp);
@@ -133,6 +142,15 @@ public final class MarshallTheme {
      * Vintage Marshall basketweave speaker grille cloth texture with gold piping border.
      */
     public static Drawable createGrilleCard(Context ctx, int radiusDp) {
+        if (grilleTile == null) {
+            int resId = ctx.getResources().getIdentifier("tex_grille", "drawable", ctx.getPackageName());
+            if (resId != 0) {
+                Bitmap loaded = android.graphics.BitmapFactory.decodeResource(ctx.getResources(), resId);
+                if (loaded != null) {
+                    grilleTile = Bitmap.createScaledBitmap(loaded, 256, 256, true);
+                }
+            }
+        }
         if (grilleTile == null) {
             int size = 24;
             Bitmap bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
@@ -279,6 +297,21 @@ public final class MarshallTheme {
         d.setCornerRadius(dp(ctx, radiusDp));
         d.setStroke(dp(ctx, 1), COL_GOLD_BRIGHT);
         return d;
+    }
+
+    private static Bitmap rosewoodTile;
+
+    public static Bitmap getRosewoodTexture(Context ctx) {
+        if (rosewoodTile == null) {
+            int resId = ctx.getResources().getIdentifier("tex_rosewood", "drawable", ctx.getPackageName());
+            if (resId != 0) {
+                Bitmap loaded = android.graphics.BitmapFactory.decodeResource(ctx.getResources(), resId);
+                if (loaded != null) {
+                    rosewoodTile = Bitmap.createScaledBitmap(loaded, 640, 224, true);
+                }
+            }
+        }
+        return rosewoodTile;
     }
 
     private MarshallTheme() {}
