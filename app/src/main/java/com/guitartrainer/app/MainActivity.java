@@ -339,11 +339,13 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         EdgeToEdge.enable(
                 this,
-                SystemBarStyle.dark(Color.TRANSPARENT),
-                SystemBarStyle.dark(Color.TRANSPARENT)
+                SystemBarStyle.dark(MarshallTheme.COL_SYSTEM_BAR),
+                SystemBarStyle.dark(MarshallTheme.COL_SYSTEM_BAR)
         );
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        getWindow().setStatusBarColor(MarshallTheme.COL_SYSTEM_BAR);
+        getWindow().setNavigationBarColor(MarshallTheme.COL_SYSTEM_BAR);
 
         audio = new AudioEngine();
         pitchDetector = new PitchDetector();
@@ -387,7 +389,7 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout screen = new LinearLayout(this);
         screen.setOrientation(LinearLayout.VERTICAL);
         screen.setGravity(Gravity.CENTER_VERTICAL);
-        screen.setBackground(MarshallTheme.createTolexBackground(this));
+        screen.setBackgroundColor(MarshallTheme.COL_SYSTEM_BAR);
         screen.setPadding(dp(20), dp(24), dp(20), dp(24));
 
         ViewCompat.setOnApplyWindowInsetsListener(screen, (v, insets) -> {
@@ -499,10 +501,16 @@ public class MainActivity extends AppCompatActivity {
 
     private void initMainScreen(boolean resetPos) {
         buildUi();
-        setContentView(rootFrame);
+        // Solid obsidian/charcoal outer frame so phone notch, status bar & nav bar stay pure dark
+        LinearLayout systemShell = new LinearLayout(this);
+        systemShell.setOrientation(LinearLayout.VERTICAL);
+        systemShell.setBackgroundColor(MarshallTheme.COL_SYSTEM_BAR);
+        systemShell.addView(rootFrame, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        setContentView(systemShell);
         applyActiveTheme();
 
-        ViewCompat.setOnApplyWindowInsetsListener(rootFrame, (v, insets) -> {
+        ViewCompat.setOnApplyWindowInsetsListener(systemShell, (v, insets) -> {
             Insets sys = insets.getInsets(
                     WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
             );
@@ -678,42 +686,58 @@ public class MainActivity extends AppCompatActivity {
     }
 
     /**
-     * #1 Sticky bottom action bar: keeps Metrónomo, Practicar & Espera mi nota
-     * permanently anchored under the thumb while content scrolls.
+     * Single-row ultra-compact transport bar:
+     * [metronome icon]  [play/stop Play]  [Espera]
+     * Docks cleanly at bottom in portrait; moves to right column in landscape so fretboard stays 100% clear.
      */
     private void buildStickyFooter() {
         stickyFooter = new LinearLayout(this);
-        stickyFooter.setOrientation(LinearLayout.VERTICAL);
-        stickyFooter.setPadding(dp(12), dp(8), dp(12), dp(10));
+        stickyFooter.setOrientation(LinearLayout.HORIZONTAL);
+        stickyFooter.setGravity(Gravity.CENTER_VERTICAL);
+        stickyFooter.setPadding(dp(10), dp(7), dp(10), dp(7));
 
-        LinearLayout actRow = new LinearLayout(this);
-        actRow.setOrientation(LinearLayout.HORIZONTAL);
-        btnMetro = makeActionButton("Metrónomo", false, () -> {
+        // Metronome icon-only compact button (saves horizontal & vertical space)
+        btnMetro = new Button(this);
+        btnMetro.setText("");
+        btnMetro.setContentDescription("Metrónomo");
+        btnMetro.setAllCaps(false);
+        btnMetro.setMinWidth(dp(50));
+        btnMetro.setMinimumWidth(dp(50));
+        btnMetro.setMinHeight(dp(46));
+        btnMetro.setMinimumHeight(dp(46));
+        btnMetro.setPadding(dp(14), 0, dp(14), 0);
+        btnMetro.setOnClickListener(v -> {
             if (running && !practicing && !waitMode) stopEngine(false);
             else requestStart(false);
         });
-        btnPrac = makeActionButton("Practicar", true, () -> {
+        LinearLayout.LayoutParams mLp = new LinearLayout.LayoutParams(dp(50), dp(46));
+        mLp.rightMargin = dp(8);
+        stickyFooter.addView(btnMetro, mLp);
+
+        // Main compact Play / Stop button
+        btnPrac = makeActionButton("Play", true, () -> {
             if (running && practicing && !waitMode) stopEngine(false);
+            else if (running && !practicing && !waitMode) stopEngine(false);
             else handlePracticeTap();
         });
-        addWeighted(actRow, btnMetro, 1f, 0, 0, dp(8), 0);
-        addWeighted(actRow, btnPrac, 1.15f, 0, 0, 0, 0);
-        stickyFooter.addView(actRow, lpMatchWrap(0, 0, 0, dp(6)));
+        btnPrac.setMinHeight(dp(46));
+        btnPrac.setPadding(dp(12), dp(8), dp(12), dp(8));
+        btnPrac.setCompoundDrawablePadding(dp(6));
+        addWeighted(stickyFooter, btnPrac, 1.35f, 0, 0, dp(8), 0);
 
+        // Compact "Espera" button (no-metronome note-by-note mode)
         btnWait = new Button(this);
-        btnWait.setText("Espera mi nota (sin metrónomo)");
+        btnWait.setText("Espera");
         btnWait.setAllCaps(false);
         btnWait.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         btnWait.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        btnWait.setMinHeight(dp(44));
-        btnWait.setPadding(dp(8), dp(10), dp(8), dp(10));
+        btnWait.setMinHeight(dp(46));
+        btnWait.setPadding(dp(10), dp(8), dp(10), dp(8));
         btnWait.setOnClickListener(v -> {
             if (running && waitMode) stopEngine(false);
             else startWaitMode();
         });
-        stickyFooter.addView(btnWait, lpMatchWrap(0, 0, 0, 0));
-
-        rootFrame.addView(stickyFooter, lpMatchWrap(0, 0, 0, 0));
+        addWeighted(stickyFooter, btnWait, 0.9f, 0, 0, 0, 0);
     }
 
     private void applyOrientationLayout(Configuration cfg) {
@@ -722,20 +746,26 @@ public class MainActivity extends AppCompatActivity {
         detach(selBlock);
         detach(leftBlock);
         detach(panelBlock);
+        detach(stickyFooter);
 
         titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, landscape ? 14 : 16);
 
         if (landscape) {
             LinearLayout cols = new LinearLayout(this);
             cols.setOrientation(LinearLayout.HORIZONTAL);
-            cols.setPadding(dp(10), 0, dp(10), dp(8));
+            cols.setPadding(dp(10), 0, dp(10), dp(6));
 
+            // Left column: 100% pure unobstructed fretboard + scale banner
             ScrollView leftScroll = new ScrollView(this);
             leftScroll.setFillViewport(true);
             leftScroll.addView(leftBlock);
             LinearLayout.LayoutParams lpLeft = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.45f);
             lpLeft.rightMargin = dp(10);
             cols.addView(leftScroll, lpLeft);
+
+            // Right column: controls + compact transport bar (never covers fretboard!)
+            LinearLayout rightWrap = new LinearLayout(this);
+            rightWrap.setOrientation(LinearLayout.VERTICAL);
 
             ScrollView rightScroll = new ScrollView(this);
             rightScroll.setFillViewport(true);
@@ -744,8 +774,11 @@ public class MainActivity extends AppCompatActivity {
             rightCol.addView(selBlock);
             rightCol.addView(panelBlock);
             rightScroll.addView(rightCol);
-            cols.addView(rightScroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.0f));
+            rightWrap.addView(rightScroll, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+            rightWrap.addView(stickyFooter, lpMatchWrap(0, dp(4), 0, 0));
 
+            cols.addView(rightWrap, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.0f));
             contentHost.addView(cols, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         } else {
@@ -753,13 +786,14 @@ public class MainActivity extends AppCompatActivity {
             scroll.setFillViewport(true);
             LinearLayout col = new LinearLayout(this);
             col.setOrientation(LinearLayout.VERTICAL);
-            col.setPadding(dp(10), 0, dp(10), dp(18));
+            col.setPadding(dp(10), 0, dp(10), dp(14));
             col.addView(selBlock);
             col.addView(leftBlock);
             col.addView(panelBlock);
             scroll.addView(col);
             contentHost.addView(scroll, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+            contentHost.addView(stickyFooter, lpMatchWrap(0, 0, 0, 0));
         }
     }
 
@@ -1122,15 +1156,15 @@ public class MainActivity extends AppCompatActivity {
         panelBlock.setPadding(dp(12), dp(12), dp(12), dp(12));
         panelBlock.setLayoutParams(lpMatchWrap(0, dp(2), 0, dp(10)));
 
-        // Brushed Gold Marshall Plexi BPM Faceplate
+        // Brushed Gold / Matte Dark BPM Card — single-line "75 BPM" matching reference mockup!
         LinearLayout plexi = new LinearLayout(this);
         plexi.setOrientation(LinearLayout.VERTICAL);
-        plexi.setBackground(MarshallTheme.createPlexiGoldPanel(this, 10));
-        plexi.setPadding(dp(10), dp(10), dp(10), dp(8));
+        plexi.setBackground(MarshallTheme.createPlexiGoldPanel(this, 12));
+        plexi.setPadding(dp(12), dp(10), dp(12), dp(10));
 
         LinearLayout bpmRow = new LinearLayout(this);
         bpmRow.setOrientation(LinearLayout.HORIZONTAL);
-        bpmRow.setGravity(Gravity.CENTER);
+        bpmRow.setGravity(Gravity.CENTER_VERTICAL);
 
         btnBpmMinus = makeKnobButton("−", () -> {
             setBpm(bpm - 1);
@@ -1142,34 +1176,29 @@ public class MainActivity extends AppCompatActivity {
         });
 
         LinearLayout bpmCenter = new LinearLayout(this);
-        bpmCenter.setOrientation(LinearLayout.VERTICAL);
-        bpmCenter.setGravity(Gravity.CENTER_HORIZONTAL);
-        bpmCenter.setPadding(dp(18), 0, dp(18), 0);
+        bpmCenter.setOrientation(LinearLayout.HORIZONTAL);
+        bpmCenter.setGravity(Gravity.CENTER);
 
         tvBpmVal = new TextView(this);
         tvBpmVal.setText(String.valueOf(bpm));
-        tvBpmVal.setTextColor(MarshallTheme.COL_INK);
-        tvBpmVal.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
-        tvBpmVal.setTextSize(TypedValue.COMPLEX_UNIT_SP, 38);
+        tvBpmVal.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        tvBpmVal.setTextSize(TypedValue.COMPLEX_UNIT_SP, 28);
         bpmCenter.addView(tvBpmVal);
 
         tvBpmSmall = new TextView(this);
-        tvBpmSmall.setText("BPM");
-        tvBpmSmall.setTypeface(null, Typeface.BOLD);
-        tvBpmSmall.setLetterSpacing(0.12f);
-        tvBpmSmall.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        tvBpmSmall.setText(" BPM");
+        tvBpmSmall.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        tvBpmSmall.setLetterSpacing(0.05f);
+        tvBpmSmall.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
         bpmCenter.addView(tvBpmSmall);
 
         pulseDot = new View(this);
         pulseDot.setBackground(MarshallTheme.createJewelLamp(this, MarshallTheme.COL_JEWEL_DARK, MarshallTheme.COL_INK));
-        pulseDot.setAlpha(0.35f);
-        LinearLayout.LayoutParams pulseLp = new LinearLayout.LayoutParams(dp(22), dp(22));
-        pulseLp.leftMargin = dp(14);
+        pulseDot.setVisibility(View.GONE);
 
-        bpmRow.addView(btnBpmMinus, new LinearLayout.LayoutParams(dp(48), dp(48)));
-        bpmRow.addView(bpmCenter);
-        bpmRow.addView(btnBpmPlus, new LinearLayout.LayoutParams(dp(48), dp(48)));
-        bpmRow.addView(pulseDot, pulseLp);
+        bpmRow.addView(btnBpmMinus, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        bpmRow.addView(bpmCenter, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        bpmRow.addView(btnBpmPlus, new LinearLayout.LayoutParams(dp(42), dp(42)));
         plexi.addView(bpmRow, lpMatchWrap(0, 0, 0, dp(4)));
 
         sbBpm = makeSeekBar(180, bpm - 40, MarshallTheme.COL_INK, Color.parseColor("#6E541A"));
@@ -1180,9 +1209,29 @@ public class MainActivity extends AppCompatActivity {
         plexi.addView(sbBpm, lpMatchWrap(0, dp(2), 0, 0));
 
         plexiPlate = plexi;
-        panelBlock.addView(plexiPlate, lpMatchWrap(0, 0, 0, dp(10)));
+        panelBlock.addView(plexiPlate, lpMatchWrap(0, 0, 0, dp(6)));
 
-        // Subdivisions + Position slider / Prev-Next (large touch targets)
+        // Collapsible "Más controles" fold so initial view matches the ultra-clean reference mockup!
+        TextView moreToggle = new TextView(this);
+        moreToggle.setText("Más controles ▾");
+        moreToggle.setTextColor(MarshallTheme.MOD_MUTED);
+        moreToggle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        moreToggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        moreToggle.setGravity(Gravity.CENTER);
+        moreToggle.setPadding(0, dp(6), 0, dp(6));
+
+        LinearLayout extraWrap = new LinearLayout(this);
+        extraWrap.setOrientation(LinearLayout.VERTICAL);
+        extraWrap.setVisibility(View.GONE);
+        moreToggle.setOnClickListener(v -> {
+            boolean open = extraWrap.getVisibility() == View.VISIBLE;
+            extraWrap.setVisibility(open ? View.GONE : View.VISIBLE);
+            moreToggle.setText(open ? "Más controles ▾" : "Ocultar controles ▴");
+        });
+        panelBlock.addView(moreToggle, lpMatchWrap(0, 0, 0, dp(2)));
+        panelBlock.addView(extraWrap, lpMatchWrap(0, 0, 0, 0));
+
+        // Subdivisions + Position slider / Prev-Next (inside collapsible "Más controles")
         LinearLayout subPosRow = new LinearLayout(this);
         subPosRow.setOrientation(LinearLayout.HORIZONTAL);
         subPosRow.setGravity(Gravity.BOTTOM);
@@ -1215,13 +1264,13 @@ public class MainActivity extends AppCompatActivity {
         lPnWrap = pnBox;
         addWeighted(subPosRow, lPnWrap, 1f, 0, 0, 0, 0);
 
-        panelBlock.addView(subPosRow, lpMatchWrap(0, 0, 0, dp(10)));
+        extraWrap.addView(subPosRow, lpMatchWrap(0, dp(4), 0, dp(8)));
         setSpinnerListener(spSub, idx -> {
             sub = idx + 1;
             persistSession();
         });
 
-        // Sound & Headphones Chips (primary action buttons moved to stickyFooter)
+        // Sound & Headphones Chips (inside collapsible "Más controles")
         LinearLayout chipRow = new LinearLayout(this);
         chipRow.setOrientation(LinearLayout.HORIZONTAL);
         chipGuide = makeChipButton("", guideOn, () -> {
@@ -1237,7 +1286,7 @@ public class MainActivity extends AppCompatActivity {
         });
         addWeighted(chipRow, chipGuide, 1.15f, 0, 0, dp(8), 0);
         addWeighted(chipRow, chipHp, 0.85f, 0, 0, 0, 0);
-        panelBlock.addView(chipRow, lpMatchWrap(0, 0, 0, dp(8)));
+        extraWrap.addView(chipRow, lpMatchWrap(0, 0, 0, dp(8)));
 
         // Backing Track Controls (Progressions mode)
         LinearLayout bBox = new LinearLayout(this);
@@ -1280,19 +1329,19 @@ public class MainActivity extends AppCompatActivity {
         });
 
         backingBox = bBox;
-        panelBlock.addView(backingBox, lpMatchWrap(0, 0, 0, 0));
+        extraWrap.addView(backingBox, lpMatchWrap(0, 0, 0, 0));
 
-        // Clean compact status lines
+        // Clean compact status lines (inside "Más controles")
         tvHeard = makeHintText();
         tvHeard.setText("Escucho: —");
         tvHeard.setTextColor(MarshallTheme.COL_CREAM);
         tvHeard.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        panelBlock.addView(tvHeard, lpMatchWrap(0, dp(4), 0, dp(2)));
+        extraWrap.addView(tvHeard, lpMatchWrap(0, dp(4), 0, dp(2)));
 
         tvMsg = makeHintText();
         tvMsg.setText("Toca cualquier nota del mástil para escucharla.");
         tvMsg.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        panelBlock.addView(tvMsg, lpMatchWrap(0, dp(2), 0, 0));
+        extraWrap.addView(tvMsg, lpMatchWrap(0, dp(2), 0, 0));
     }
 
     // ---------- Collapsible Main Menu (Secondary Options Tucked Away) ----------
@@ -1301,22 +1350,23 @@ public class MainActivity extends AppCompatActivity {
         if (rootFrame == null) return;
         if (modernTheme) {
             rootFrame.setBackgroundColor(MarshallTheme.MOD_BG);
-            headerBar.setBackground(MarshallTheme.createModernHeader(this));
+            headerBar.setBackgroundColor(Color.TRANSPARENT);
+            powerJewel.setVisibility(View.GONE);
             titleView.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
             titleView.setTextColor(MarshallTheme.MOD_TEXT);
             titleView.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT);
             levelPillTv.setTextColor(MarshallTheme.MOD_INK);
             levelPillTv.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.MOD_MINT, 0, 12, 0));
             btnMenu.setTextColor(MarshallTheme.MOD_TEXT);
-            btnMenu.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.MOD_DEEP, MarshallTheme.MOD_BORDER, 9, 1));
-            selBlock.setBackground(MarshallTheme.createModernCard(this, 12));
-            bwContainer.setBackground(MarshallTheme.createModernCard(this, 12));
+            btnMenu.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.MOD_DEEP, MarshallTheme.MOD_BORDER, 20, 1));
+            selBlock.setBackgroundColor(Color.TRANSPARENT);
+            bwContainer.setBackground(MarshallTheme.createModernCard(this, 14));
             tvScaleBanner.setTextColor(MarshallTheme.MOD_TEXT);
-            tvScaleBanner.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.MOD_CARD, MarshallTheme.MOD_BORDER, 10, 1));
-            panelBlock.setBackground(MarshallTheme.createModernCard(this, 14));
-            plexiPlate.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.MOD_DEEP, MarshallTheme.MOD_BORDER, 12, 1));
+            tvScaleBanner.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.MOD_CARD, MarshallTheme.MOD_BORDER, 14, 1));
+            panelBlock.setBackgroundColor(Color.TRANSPARENT);
+            plexiPlate.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.MOD_CARD, MarshallTheme.MOD_BORDER, 14, 1));
             tvBpmVal.setTextColor(MarshallTheme.MOD_TEXT);
-            tvBpmSmall.setTextColor(MarshallTheme.MOD_MUTED);
+            tvBpmSmall.setTextColor(MarshallTheme.MOD_TEXT);
             btnBpmMinus.setBackground(MarshallTheme.createModernKnobButton(this));
             btnBpmMinus.setTextColor(MarshallTheme.MOD_TEXT);
             btnBpmPlus.setBackground(MarshallTheme.createModernKnobButton(this));
@@ -1326,36 +1376,37 @@ public class MainActivity extends AppCompatActivity {
             sbBpm.setProgressBackgroundTintList(ColorStateList.valueOf(MarshallTheme.MOD_BORDER));
             boolean waitPrimary = (userLevel == MusicTheory.Level.BEGINNER);
             if (waitPrimary) {
-                btnWait.setBackground(MarshallTheme.createModernPrimaryButton(this, 12));
+                btnWait.setBackground(MarshallTheme.createModernPrimaryButton(this, 24));
                 btnWait.setTextColor(MarshallTheme.MOD_INK);
-                btnPrac.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.MOD_DEEP, MarshallTheme.MOD_ACCENT, 12, 1));
+                btnPrac.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.MOD_DEEP, MarshallTheme.MOD_ACCENT, 24, 1));
                 btnPrac.setTextColor(MarshallTheme.MOD_ACCENT_BRIGHT);
             } else {
-                btnPrac.setBackground(MarshallTheme.createModernPrimaryButton(this, 12));
+                btnPrac.setBackground(MarshallTheme.createModernPrimaryButton(this, 24));
                 btnPrac.setTextColor(MarshallTheme.MOD_INK);
-                btnWait.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.MOD_DEEP, MarshallTheme.MOD_BORDER, 12, 1));
-                btnWait.setTextColor(MarshallTheme.MOD_ACCENT_BRIGHT);
+                btnWait.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.MOD_DEEP, MarshallTheme.MOD_BORDER, 24, 1));
+                btnWait.setTextColor(MarshallTheme.MOD_TEXT);
             }
-            btnMetro.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.MOD_DEEP, MarshallTheme.MOD_BORDER, 12, 1));
+            btnMetro.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.MOD_DEEP, MarshallTheme.MOD_BORDER, 24, 1));
             btnMetro.setTextColor(MarshallTheme.MOD_TEXT);
         } else {
             rootFrame.setBackground(MarshallTheme.createTolexBackground(this));
             headerBar.setBackground(MarshallTheme.createNameplateHeader(this));
+            powerJewel.setVisibility(View.VISIBLE);
             titleView.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
             titleView.setTextColor(MarshallTheme.COL_CREAM);
             titleView.setShadowLayer(2f, 0f, 1f, Color.BLACK);
-            levelPillTv.setTextColor(MarshallTheme.COL_GOLD_BRIGHT);
-            levelPillTv.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.COL_CHASSIS_DEEP, MarshallTheme.COL_GOLD_DARK, 12, 1));
+            levelPillTv.setTextColor(MarshallTheme.COL_INK);
+            levelPillTv.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.COL_GOLD_BRIGHT, 0, 12, 0));
             btnMenu.setTextColor(MarshallTheme.COL_GOLD_BRIGHT);
-            btnMenu.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.COL_CHASSIS_DEEP, MarshallTheme.COL_GOLD, 8, 1));
-            selBlock.setBackground(MarshallTheme.createChassisPanel(this, 12));
+            btnMenu.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.COL_CHASSIS_DEEP, MarshallTheme.COL_GOLD, 20, 1));
+            selBlock.setBackgroundColor(Color.TRANSPARENT);
             bwContainer.setBackground(MarshallTheme.createGrilleCard(this, 12));
-            tvScaleBanner.setTextColor(MarshallTheme.COL_GOLD_BRIGHT);
-            tvScaleBanner.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.COL_CHASSIS, MarshallTheme.COL_GOLD_DARK, 9, 1));
-            panelBlock.setBackground(MarshallTheme.createChassisPanel(this, 14));
+            tvScaleBanner.setTextColor(MarshallTheme.COL_CREAM);
+            tvScaleBanner.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.COL_CHASSIS, MarshallTheme.COL_GOLD_DARK, 14, 1));
+            panelBlock.setBackgroundColor(Color.TRANSPARENT);
             plexiPlate.setBackground(MarshallTheme.createPlexiGoldPanel(this, 10));
             tvBpmVal.setTextColor(MarshallTheme.COL_INK);
-            tvBpmSmall.setTextColor(Color.parseColor("#3D2E0E"));
+            tvBpmSmall.setTextColor(MarshallTheme.COL_INK);
             btnBpmMinus.setBackground(MarshallTheme.createKnobButton(this));
             btnBpmMinus.setTextColor(MarshallTheme.COL_GOLD_BRIGHT);
             btnBpmPlus.setBackground(MarshallTheme.createKnobButton(this));
@@ -1365,17 +1416,17 @@ public class MainActivity extends AppCompatActivity {
             sbBpm.setProgressBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#6E541A")));
             boolean waitPrimary = (userLevel == MusicTheory.Level.BEGINNER);
             if (waitPrimary) {
-                btnWait.setBackground(MarshallTheme.createGoldPrimaryButton(this, 10));
+                btnWait.setBackground(MarshallTheme.createGoldPrimaryButton(this, 24));
                 btnWait.setTextColor(MarshallTheme.COL_INK);
-                btnPrac.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.COL_CHASSIS_DEEP, MarshallTheme.COL_GOLD, 10, 1));
+                btnPrac.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.COL_CHASSIS_DEEP, MarshallTheme.COL_GOLD, 24, 1));
                 btnPrac.setTextColor(MarshallTheme.COL_GOLD_BRIGHT);
             } else {
-                btnPrac.setBackground(MarshallTheme.createGoldPrimaryButton(this, 10));
+                btnPrac.setBackground(MarshallTheme.createGoldPrimaryButton(this, 24));
                 btnPrac.setTextColor(MarshallTheme.COL_INK);
-                btnWait.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.COL_CHASSIS_DEEP, MarshallTheme.COL_GOLD, 10, 1));
-                btnWait.setTextColor(MarshallTheme.COL_GOLD_BRIGHT);
+                btnWait.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.COL_CHASSIS_DEEP, MarshallTheme.COL_GOLD, 24, 1));
+                btnWait.setTextColor(MarshallTheme.COL_CREAM);
             }
-            btnMetro.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.COL_CHASSIS_DEEP, MarshallTheme.COL_GOLD, 10, 1));
+            btnMetro.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.COL_CHASSIS_DEEP, MarshallTheme.COL_GOLD, 24, 1));
             btnMetro.setTextColor(MarshallTheme.COL_CREAM);
         }
         if (stickyFooter != null) {
@@ -1392,6 +1443,13 @@ public class MainActivity extends AppCompatActivity {
         if (tabEsc != null) styleTab(tabEsc, "esc".equals(mode));
         if (tabArp != null) styleTab(tabArp, "arp".equals(mode));
         if (tabPrg != null) styleTab(tabPrg, "prg".equals(mode));
+        if (btnMenu != null) {
+            setTintedStartIcon(btnMenu, R.drawable.ic_menu,
+                    modernTheme ? MarshallTheme.MOD_TEXT : MarshallTheme.COL_GOLD_BRIGHT, 18);
+        }
+        if (btnMetro != null && btnPrac != null && btnWait != null) {
+            updateActionButtons();
+        }
     }
 
     private final Runnable hideMilestoneRunnable = () -> {
@@ -1930,6 +1988,7 @@ public class MainActivity extends AppCompatActivity {
         speedSuggestBar.setVisibility(View.GONE);
 
         micOK = hasMicPermission && pitchDetector.start();
+        tvNow.setVisibility(View.VISIBLE);
         updateActionButtons();
         showCurrentWaitNote();
 
@@ -2238,22 +2297,11 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void styleTab(Button b, boolean active) {
+        b.setBackground(MarshallTheme.createUnderlineTab(this, active, modernTheme));
         if (modernTheme) {
-            if (active) {
-                b.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.MOD_DEEP, MarshallTheme.MOD_ACCENT, 8, 2));
-                b.setTextColor(MarshallTheme.MOD_TEXT);
-            } else {
-                b.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.MOD_DEEP, MarshallTheme.MOD_BORDER, 8, 1));
-                b.setTextColor(MarshallTheme.MOD_MUTED);
-            }
+            b.setTextColor(active ? MarshallTheme.MOD_TEXT : MarshallTheme.MOD_MUTED);
         } else {
-            if (active) {
-                b.setBackground(MarshallTheme.createActiveTabButton(this, 8));
-                b.setTextColor(MarshallTheme.COL_INK);
-            } else {
-                b.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.COL_CHASSIS_DEEP, MarshallTheme.COL_GOLD_DARK, 8, 1));
-                b.setTextColor(MarshallTheme.COL_CREAM);
-            }
+            b.setTextColor(active ? MarshallTheme.COL_GOLD_BRIGHT : MarshallTheme.COL_CREAM);
         }
     }
 
@@ -2717,10 +2765,30 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void updateActionButtons() {
-        btnMetro.setText(running && !practicing && !waitMode ? "Detener" : ("prg".equals(mode) ? "Solo base" : "Metrónomo"));
-        btnPrac.setText(running && practicing && !waitMode ? "Detener" : "Practicar");
-        btnWait.setText(running && waitMode ? "Detener «Espera mi nota»" : "Espera mi nota (sin metrónomo)");
-        btnSkipWait.setVisibility(running && waitMode ? View.VISIBLE : View.GONE);
+        boolean metroActive = running && !practicing && !waitMode;
+        boolean playActive = running && practicing && !waitMode;
+        boolean waitActive = running && waitMode;
+
+        btnMetro.setText("");
+        setTintedStartIcon(btnMetro, R.drawable.ic_metronome,
+                metroActive ? MarshallTheme.MOD_INK : (modernTheme ? MarshallTheme.MOD_TEXT : MarshallTheme.COL_GOLD_BRIGHT),
+                22);
+        btnMetro.setBackground(MarshallTheme.roundedBox(this,
+                metroActive ? (modernTheme ? MarshallTheme.MOD_ACCENT : MarshallTheme.COL_GOLD_BRIGHT)
+                        : (modernTheme ? MarshallTheme.MOD_DEEP : MarshallTheme.COL_CHASSIS_DEEP),
+                metroActive ? (modernTheme ? MarshallTheme.MOD_ACCENT : MarshallTheme.COL_GOLD_BRIGHT)
+                        : (modernTheme ? MarshallTheme.MOD_BORDER : MarshallTheme.COL_GOLD),
+                24, 1));
+
+        btnPrac.setText(running && !waitMode ? "Stop" : "Play");
+        setTintedStartIcon(btnPrac, running && !waitMode ? R.drawable.ic_stop : R.drawable.ic_play,
+                (userLevel == MusicTheory.Level.BEGINNER && !playActive)
+                        ? (modernTheme ? MarshallTheme.MOD_ACCENT_BRIGHT : MarshallTheme.COL_GOLD_BRIGHT)
+                        : MarshallTheme.MOD_INK,
+                20);
+
+        btnWait.setText(waitActive ? "Stop" : "Espera");
+        btnSkipWait.setVisibility(waitActive ? View.VISIBLE : View.GONE);
         ensureJewelDrawables();
         powerJewel.setBackground(running ? pwrOnDrawable : pwrOffDrawable);
     }
@@ -2844,11 +2912,17 @@ public class MainActivity extends AppCompatActivity {
         if (guideOn) preloadAudio();
 
         if ("prg".equals(mode)) {
-            tvNow.setText("Progresión de " + curProg.names.size() + " acordes · pulsa Practicar.");
+            tvNow.setVisibility(View.VISIBLE);
+            tvNow.setText("Progresión de " + curProg.names.size() + " acordes · pulsa Play.");
+            seqWindowRow.setVisibility(View.GONE);
         } else if (curBundle.seq.size() < 2) {
+            tvNow.setVisibility(View.VISIBLE);
             tvNow.setText("Pocas notas aquí. Mueve la posición en el mástil.");
+            seqWindowRow.setVisibility(View.GONE);
         } else {
-            tvNow.setText(curBundle.seq.size() + " notas · pulsa «Espera mi nota» o «Practicar».");
+            // Keep screen airy & faithful to mockup while idle; live readout appears on Play / Espera!
+            tvNow.setVisibility(running ? View.VISIBLE : View.GONE);
+            seqWindowRow.setVisibility(running ? View.VISIBLE : View.GONE);
         }
         tvStat.setText("");
     }
@@ -2902,7 +2976,7 @@ public class MainActivity extends AppCompatActivity {
      * Reuses 5 fixed TextViews — zero allocations and zero clutter.
      */
     private void drawSeqStrip(int activeK, @Nullable Map<Integer, String> rm) {
-        if (curBundle == null || curBundle.seq.isEmpty()) {
+        if (curBundle == null || curBundle.seq.isEmpty() || !running) {
             seqWindowRow.setVisibility(View.GONE);
             return;
         }
@@ -2975,6 +3049,7 @@ public class MainActivity extends AppCompatActivity {
         diatonicRepCount = 0;
         diatonicNotesInMode = 0;
         speedSuggestBar.setVisibility(View.GONE);
+        tvNow.setVisibility(View.VISIBLE);
         updateActionButtons();
 
         curBundle = buildAll();

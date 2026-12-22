@@ -1,29 +1,28 @@
 package com.guitartrainer.app;
 
 import android.content.Context;
-import android.content.res.Resources;
 import android.graphics.Bitmap;
-import android.graphics.Canvas;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
-import android.graphics.LinearGradient;
-import android.graphics.Paint;
 import android.graphics.Shader;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
 
-import java.util.Random;
+import androidx.core.content.ContextCompat;
 
 /**
- * Procedural Marshall JCM/Plexi amplifier textures and styling drawables:
- * - Black Levant Tolex leatherette cabinet texture
- * - Vintage salt-and-pepper basketweave grille cloth texture
- * - Brushed metallic gold Plexi control faceplate
- * - Gold piping borders and glowing red power jewel indicator
+ * Lightweight theme helper with ZERO procedural bitmap generation in Java.
+ * Loads real Nano Banana textures from res/drawable-nodpi/ (tex_tolex, tex_grille, tex_rosewood)
+ * when present, or falls back cleanly to XML vector/gradient drawables.
  */
 public final class MarshallTheme {
 
+    // Solid obsidian color for phone notch / status bar / navigation bar
+    public static final int COL_SYSTEM_BAR = Color.parseColor("#0D0E12");
+
+    // Marshall Plexi Vintage palette
     public static final int COL_TOLEX_BASE = Color.parseColor("#131314");
     public static final int COL_CHASSIS = Color.parseColor("#1A1816");
     public static final int COL_CHASSIS_DEEP = Color.parseColor("#11100E");
@@ -41,7 +40,7 @@ public final class MarshallTheme {
     public static final int COL_STEEL = Color.parseColor("#B8C0C8");
     public static final int COL_INK = Color.parseColor("#12110F");
 
-    // Modern Studio / Dark Minimalist palette (default — ultra-lightweight, zero bitmap tiling)
+    // Modern Studio / Dark Minimalist palette (default — ultra-lightweight)
     public static final int MOD_BG = Color.parseColor("#0F1115");
     public static final int MOD_CARD = Color.parseColor("#171A21");
     public static final int MOD_DEEP = Color.parseColor("#12151B");
@@ -52,6 +51,14 @@ public final class MarshallTheme {
     public static final int MOD_TEXT = Color.parseColor("#F1F4F9");
     public static final int MOD_MUTED = Color.parseColor("#9BA3B4");
     public static final int MOD_INK = Color.parseColor("#0E1014");
+
+    private static Bitmap tolexTile;
+    private static Bitmap grilleTile;
+    private static Bitmap rosewoodTile;
+
+    private static int dp(Context ctx, int v) {
+        return Math.round(v * ctx.getResources().getDisplayMetrics().density);
+    }
 
     public static Drawable createModernCard(Context ctx, int radiusDp) {
         return roundedBox(ctx, MOD_CARD, MOD_BORDER, radiusDp, 1);
@@ -73,148 +80,85 @@ public final class MarshallTheme {
         return d;
     }
 
-    private static Bitmap tolexTile;
-    private static Bitmap grilleTile;
-
-    private static int dp(Context ctx, int v) {
-        return Math.round(v * ctx.getResources().getDisplayMetrics().density);
-    }
-
     /**
-     * Seamless black Levant Tolex pebbled leatherette tile for the amp body background.
+     * Loads tex_tolex image resource (Nano Banana) when present, otherwise XML bg_tolex.
      */
     public static Drawable createTolexBackground(Context ctx) {
         if (tolexTile == null) {
             int resId = ctx.getResources().getIdentifier("tex_tolex", "drawable", ctx.getPackageName());
             if (resId != 0) {
-                Bitmap loaded = android.graphics.BitmapFactory.decodeResource(ctx.getResources(), resId);
+                Bitmap loaded = BitmapFactory.decodeResource(ctx.getResources(), resId);
                 if (loaded != null) {
                     tolexTile = Bitmap.createScaledBitmap(loaded, 384, 384, true);
                 }
             }
         }
-        if (tolexTile == null) {
-            int size = 128;
-            Bitmap bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
-            Canvas c = new Canvas(bmp);
-            c.drawColor(COL_TOLEX_BASE);
-
-            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-            Random rnd = new Random(1962);
-
-            // Subtle organic leatherette pebbles + diagonal grain highlights
-            for (int y = 0; y < size; y += 4) {
-                for (int x = 0; x < size; x += 4) {
-                    int jitterX = rnd.nextInt(3) - 1;
-                    int jitterY = rnd.nextInt(3) - 1;
-                    int shade = 15 + rnd.nextInt(14);
-                    p.setColor(Color.rgb(shade, shade, shade + 1));
-                    float rx = x + jitterX;
-                    float ry = y + jitterY;
-                    float rad = 1.6f + rnd.nextFloat() * 1.4f;
-                    c.drawCircle(rx, ry, rad, p);
-
-                    // Tiny top-left specular grain highlight
-                    int hi = shade + 10 + rnd.nextInt(8);
-                    p.setColor(Color.rgb(hi, hi, hi));
-                    c.drawCircle(rx - 0.6f, ry - 0.6f, 0.75f, p);
-                }
-            }
-
-            // Fine leather crease lines
-            p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(0.9f);
-            p.setColor(Color.argb(42, 0, 0, 0));
-            for (int i = 0; i < 40; i++) {
-                float sx = rnd.nextInt(size);
-                float sy = rnd.nextInt(size);
-                c.drawLine(sx, sy, sx + (rnd.nextInt(18) - 9), sy + (rnd.nextInt(10) - 5), p);
-            }
-
-            tolexTile = bmp;
+        if (tolexTile != null) {
+            BitmapDrawable d = new BitmapDrawable(ctx.getResources(), tolexTile);
+            d.setTileModeXY(Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
+            return d;
         }
-        BitmapDrawable d = new BitmapDrawable(ctx.getResources(), tolexTile);
-        d.setTileModeXY(Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
-        return d;
+        Drawable xmlBg = ContextCompat.getDrawable(ctx, R.drawable.bg_tolex);
+        return xmlBg != null ? xmlBg : roundedBox(ctx, COL_TOLEX_BASE, 0, 0, 0);
     }
 
     /**
-     * Vintage Marshall basketweave speaker grille cloth texture with gold piping border.
+     * Loads tex_grille image resource (Nano Banana) when present, otherwise XML bg_grille.
      */
     public static Drawable createGrilleCard(Context ctx, int radiusDp) {
         if (grilleTile == null) {
             int resId = ctx.getResources().getIdentifier("tex_grille", "drawable", ctx.getPackageName());
             if (resId != 0) {
-                Bitmap loaded = android.graphics.BitmapFactory.decodeResource(ctx.getResources(), resId);
+                Bitmap loaded = BitmapFactory.decodeResource(ctx.getResources(), resId);
                 if (loaded != null) {
                     grilleTile = Bitmap.createScaledBitmap(loaded, 256, 256, true);
                 }
             }
         }
-        if (grilleTile == null) {
-            int size = 24;
-            Bitmap bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
-            Canvas c = new Canvas(bmp);
-            c.drawColor(Color.parseColor("#181614"));
+        if (grilleTile != null) {
+            BitmapDrawable cloth = new BitmapDrawable(ctx.getResources(), grilleTile);
+            cloth.setTileModeXY(Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
 
-            Paint p = new Paint();
-            // Horizontal dark/gold woven threads
-            for (int y = 0; y < size; y += 4) {
-                p.setColor((y % 8 == 0) ? Color.parseColor("#25211B") : Color.parseColor("#1F1C18"));
-                c.drawRect(0, y, size, y + 2, p);
-            }
-            // Vertical basketweave cross threads
-            for (int x = 0; x < size; x += 6) {
-                for (int y = 0; y < size; y += 6) {
-                    boolean alt = ((x / 6) + (y / 6)) % 2 == 0;
-                    p.setColor(alt ? Color.argb(45, 212, 175, 55) : Color.argb(38, 240, 232, 214));
-                    c.drawRect(x, y, x + 3, y + 2, p);
-                }
-            }
-            grilleTile = bmp;
+            GradientDrawable frame = new GradientDrawable();
+            frame.setColor(Color.TRANSPARENT);
+            frame.setCornerRadius(dp(ctx, radiusDp));
+            frame.setStroke(dp(ctx, 2), COL_GOLD);
+
+            GradientDrawable inner = new GradientDrawable();
+            inner.setColor(Color.argb(95, 16, 14, 12));
+            inner.setCornerRadius(dp(ctx, radiusDp));
+            inner.setStroke(dp(ctx, 1), Color.argb(120, 242, 235, 217));
+
+            LayerDrawable layer = new LayerDrawable(new Drawable[]{cloth, inner, frame});
+            int ins = dp(ctx, 2);
+            layer.setLayerInset(1, ins, ins, ins, ins);
+            return layer;
         }
-
-        BitmapDrawable cloth = new BitmapDrawable(ctx.getResources(), grilleTile);
-        cloth.setTileModeXY(Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
-
-        GradientDrawable frame = new GradientDrawable();
-        frame.setColor(Color.TRANSPARENT);
-        frame.setCornerRadius(dp(ctx, radiusDp));
-        frame.setStroke(dp(ctx, 2), COL_GOLD);
-
-        GradientDrawable innerTrim = new GradientDrawable();
-        innerTrim.setColor(Color.argb(115, 16, 14, 12));
-        innerTrim.setCornerRadius(dp(ctx, radiusDp));
-        innerTrim.setStroke(dp(ctx, 1), Color.argb(120, 242, 235, 217));
-
-        LayerDrawable layer = new LayerDrawable(new Drawable[]{cloth, innerTrim, frame});
-        int inset = dp(ctx, 2);
-        layer.setLayerInset(1, inset, inset, inset, inset);
-        return layer;
+        Drawable xmlGrille = ContextCompat.getDrawable(ctx, R.drawable.bg_grille);
+        return xmlGrille != null ? xmlGrille : roundedBox(ctx, COL_CHASSIS, COL_GOLD, radiusDp, 2);
     }
 
     /**
-     * Brushed metallic gold Plexi faceplate strip (signature Marshall control panel look).
+     * Loads tex_rosewood image resource (Nano Banana) when present, otherwise null (uses gradient XML/wood color).
      */
-    public static Drawable createPlexiGoldPanel(Context ctx, int radiusDp) {
-        GradientDrawable gold = new GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{
-                        Color.parseColor("#C29B3F"),
-                        Color.parseColor("#E6C873"),
-                        Color.parseColor("#CCA444"),
-                        Color.parseColor("#E9CE7C"),
-                        Color.parseColor("#B58D32")
+    public static Bitmap getRosewoodTexture(Context ctx) {
+        if (rosewoodTile == null) {
+            int resId = ctx.getResources().getIdentifier("tex_rosewood", "drawable", ctx.getPackageName());
+            if (resId != 0) {
+                Bitmap loaded = BitmapFactory.decodeResource(ctx.getResources(), resId);
+                if (loaded != null) {
+                    rosewoodTile = Bitmap.createScaledBitmap(loaded, 640, 224, true);
                 }
-        );
-        gold.setCornerRadius(dp(ctx, radiusDp));
-        gold.setStroke(dp(ctx, 1), Color.parseColor("#6E541A"));
-        return gold;
+            }
+        }
+        return rosewoodTile;
     }
 
-    /**
-     * Dark anodized chassis panel framed with Marshall antique gold piping.
-     */
+    public static Drawable createPlexiGoldPanel(Context ctx, int radiusDp) {
+        Drawable xml = ContextCompat.getDrawable(ctx, R.drawable.bg_plexi_gold);
+        return xml != null ? xml : roundedBox(ctx, COL_GOLD, COL_GOLD_DARK, radiusDp, 1);
+    }
+
     public static Drawable createChassisPanel(Context ctx, int radiusDp) {
         GradientDrawable d = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
@@ -225,9 +169,6 @@ public final class MarshallTheme {
         return d;
     }
 
-    /**
-     * Nameplate header: deep Tolex bezel with white vintage piping and brushed gold inner line.
-     */
     public static Drawable createNameplateHeader(Context ctx) {
         GradientDrawable outer = new GradientDrawable();
         outer.setColor(Color.parseColor("#121110"));
@@ -245,9 +186,6 @@ public final class MarshallTheme {
         return ld;
     }
 
-    /**
-     * Classic black & gold Marshall rotary-style square button (for BPM - / +).
-     */
     public static Drawable createKnobButton(Context ctx) {
         GradientDrawable d = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
@@ -258,15 +196,31 @@ public final class MarshallTheme {
         return d;
     }
 
-    /**
-     * Glowing Marshall red/gold pilot jewel lamp.
-     */
     public static Drawable createJewelLamp(Context ctx, int coreColor, int ringColor) {
         GradientDrawable d = new GradientDrawable();
         d.setShape(GradientDrawable.OVAL);
         d.setColor(coreColor);
         d.setStroke(dp(ctx, 2), ringColor);
         return d;
+    }
+
+    public static Drawable createUnderlineTab(Context ctx, boolean active, boolean modern) {
+        if (!active) {
+            GradientDrawable bottomLine = new GradientDrawable();
+            bottomLine.setColor(modern ? MOD_BORDER : COL_LINE);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(Color.TRANSPARENT);
+            LayerDrawable ld = new LayerDrawable(new Drawable[]{bg, bottomLine});
+            ld.setLayerInset(1, 0, dp(ctx, 40), 0, 0);
+            return ld;
+        }
+        GradientDrawable underline = new GradientDrawable();
+        underline.setColor(modern ? MOD_ACCENT : COL_GOLD_BRIGHT);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Color.TRANSPARENT);
+        LayerDrawable ld = new LayerDrawable(new Drawable[]{bg, underline});
+        ld.setLayerInset(1, dp(ctx, 8), dp(ctx, 39), dp(ctx, 8), 0);
+        return ld;
     }
 
     public static GradientDrawable roundedBox(Context ctx, int fill, int stroke, int radiusDp, int strokeWidthDp) {
@@ -297,21 +251,6 @@ public final class MarshallTheme {
         d.setCornerRadius(dp(ctx, radiusDp));
         d.setStroke(dp(ctx, 1), COL_GOLD_BRIGHT);
         return d;
-    }
-
-    private static Bitmap rosewoodTile;
-
-    public static Bitmap getRosewoodTexture(Context ctx) {
-        if (rosewoodTile == null) {
-            int resId = ctx.getResources().getIdentifier("tex_rosewood", "drawable", ctx.getPackageName());
-            if (resId != 0) {
-                Bitmap loaded = android.graphics.BitmapFactory.decodeResource(ctx.getResources(), resId);
-                if (loaded != null) {
-                    rosewoodTile = Bitmap.createScaledBitmap(loaded, 640, 224, true);
-                }
-            }
-        }
-        return rosewoodTile;
     }
 
     private MarshallTheme() {}

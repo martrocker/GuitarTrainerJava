@@ -313,7 +313,7 @@ public final class FretboardView extends View {
         canvas.drawLine(X_GUTTER, 14.5f, X_RIGHT, 14.5f, strokePaint);
         canvas.drawLine(X_GUTTER, 192.5f, X_RIGHT, 192.5f, strokePaint);
 
-        // Active position highlight box
+        // Active position subtle zone tint (clean & uncluttered — no harsh heavy border)
         float wx0, wx1, wy0, wy1;
         if (p != null) {
             int bMin = Math.max(visStart, p.minF);
@@ -327,18 +327,22 @@ public final class FretboardView extends View {
             int bMax = Math.min(visEnd, pos + MusicTheory.W - 1);
             wx0 = bMin == 0 ? (X_GUTTER - 22f) : (xFretWire(bMin) - dx);
             wx1 = xFretWire(bMax);
-            wy0 = 8f;
-            wy1 = 199f;
+            wy0 = 12f;
+            wy1 = 195f;
         }
-        boxRect.set(wx0, wy0, wx1, wy1);
-        fillPaint.setColor(colAccent);
-        fillPaint.setAlpha(modernTheme ? 32 : 56);
-        canvas.drawRoundRect(boxRect, 8f, 8f, fillPaint);
+        if (!zoomed || (p != null && p.octave3Str)) {
+            boxRect.set(wx0, wy0, wx1, wy1);
+            fillPaint.setColor(colAccent);
+            fillPaint.setAlpha(modernTheme ? 18 : 34);
+            canvas.drawRoundRect(boxRect, 8f, 8f, fillPaint);
 
-        strokePaint.setColor(colAccent);
-        strokePaint.setAlpha(modernTheme ? 145 : 200);
-        strokePaint.setStrokeWidth(modernTheme ? 1.5f : 2f);
-        canvas.drawRoundRect(boxRect, 8f, 8f, strokePaint);
+            if (p != null && p.octave3Str) {
+                strokePaint.setColor(colAccent);
+                strokePaint.setAlpha(modernTheme ? 120 : 175);
+                strokePaint.setStrokeWidth(1.4f);
+                canvas.drawRoundRect(boxRect, 8f, 8f, strokePaint);
+            }
+        }
 
         // Frets
         for (int f = visStart; f <= visEnd; f++) {
@@ -410,7 +414,7 @@ public final class FretboardView extends View {
                 String res = rk.get(key);
                 int rCol = resultColor(res);
                 boolean isAvoid = bundle.avoidSemitone >= 0 && d == bundle.avoidSemitone;
-                int col = rCol != 0 ? rCol : (d == 0 ? colRoot : (isAvoid ? Color.parseColor("#5D2D2D") : colNote));
+                int col = rCol != 0 ? rCol : (d == 0 ? colRoot : (isAvoid ? Color.parseColor("#2A181A") : colNote));
 
                 float cx = fx(f);
                 float cy = yStr(i);
@@ -419,31 +423,17 @@ public final class FretboardView extends View {
                 fillPaint.setAlpha(inw ? 255 : 68);
                 canvas.drawCircle(cx, cy, inw ? inwRadius : outRadius, fillPaint);
 
+                // Clean dashed red ring for avoid notes (exact match to mockup — zero noisy badge!)
                 if (inw && isAvoid && rCol == 0) {
-                    canvas.drawCircle(cx, cy, inwRadius + 1.2f, avoidDashPaint);
-                } else if (inw && d == 0 && rCol == 0) {
-                    strokePaint.setColor(colNut);
-                    strokePaint.setAlpha(modernTheme ? 180 : 220);
-                    strokePaint.setStrokeWidth(zoomed ? 2.2f : 1.5f);
-                    canvas.drawCircle(cx, cy, inwRadius + 0.8f, strokePaint);
+                    canvas.drawCircle(cx, cy, inwRadius, avoidDashPaint);
                 }
 
                 if (inw) {
                     boolean fingerLab = p != null && showFingers && x != null;
-                    textPaint.setColor(isAvoid && rCol == 0 ? Color.parseColor("#FFD3D3") : COL_DARK);
+                    textPaint.setColor(isAvoid && rCol == 0 ? Color.parseColor("#E5989B") : COL_DARK);
                     textPaint.setTextSize(fingerLab ? fingerFontSize : noteFontSize);
                     String lbl = fingerLab ? String.valueOf(x.finger) : MusicTheory.noteName(m, spanishNames);
                     canvas.drawText(lbl, cx, cy + (zoomed ? 5.5f : 4f), textPaint);
-                    if (isAvoid && rCol == 0) {
-                        fillPaint.setColor(COL_AVOID);
-                        fillPaint.setAlpha(255);
-                        float bx = cx + inwRadius * 0.72f;
-                        float by = cy - inwRadius * 0.72f;
-                        canvas.drawCircle(bx, by, zoomed ? 5.5f : 4.2f, fillPaint);
-                        textPaint.setColor(Color.WHITE);
-                        textPaint.setTextSize(zoomed ? 8.5f : 6.5f);
-                        canvas.drawText("!", bx, by + (zoomed ? 3f : 2.2f), textPaint);
-                    }
                 }
             }
         }
