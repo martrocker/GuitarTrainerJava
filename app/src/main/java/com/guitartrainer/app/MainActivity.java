@@ -217,6 +217,7 @@ public class MainActivity extends AppCompatActivity {
     // Layout containers
     private LinearLayout rootFrame;
     private LinearLayout contentHost;
+    private LinearLayout stickyFooter;
     private LinearLayout selBlock;
     private LinearLayout leftBlock;
     private LinearLayout panelBlock;
@@ -233,8 +234,11 @@ public class MainActivity extends AppCompatActivity {
 
     // Selector views
     private Button tabEsc, tabArp, tabPrg;
-    private Spinner spRoot, spScale, spChord, spProg, spPrType, spScale2, spStyle, spSpan;
-    private Spinner spEscMode, spDiatonicReps;
+    private final Button[] rootChips = new Button[12];
+    private Button btnSpan6, btnSpan3;
+    private final Button[] repChips = new Button[4];
+    private Spinner spScale, spChord, spProg, spPrType, spScale2, spStyle;
+    private Spinner spEscMode;
     private View lScale, lChord, lProg, rowPrType, lScale2, rowStyle, rowSpan, rowDiatonic;
     private TextView tvHint;
 
@@ -668,6 +672,46 @@ public class MainActivity extends AppCompatActivity {
         buildSelBlock();
         buildLeftBlock();
         buildPanelBlock();
+        buildStickyFooter();
+    }
+
+    /**
+     * #1 Sticky bottom action bar: keeps Metrónomo, Practicar & Espera mi nota
+     * permanently anchored under the thumb while content scrolls.
+     */
+    private void buildStickyFooter() {
+        stickyFooter = new LinearLayout(this);
+        stickyFooter.setOrientation(LinearLayout.VERTICAL);
+        stickyFooter.setPadding(dp(12), dp(8), dp(12), dp(10));
+
+        LinearLayout actRow = new LinearLayout(this);
+        actRow.setOrientation(LinearLayout.HORIZONTAL);
+        btnMetro = makeActionButton("Metrónomo", false, () -> {
+            if (running && !practicing && !waitMode) stopEngine(false);
+            else requestStart(false);
+        });
+        btnPrac = makeActionButton("Practicar", true, () -> {
+            if (running && practicing && !waitMode) stopEngine(false);
+            else handlePracticeTap();
+        });
+        addWeighted(actRow, btnMetro, 1f, 0, 0, dp(8), 0);
+        addWeighted(actRow, btnPrac, 1.15f, 0, 0, 0, 0);
+        stickyFooter.addView(actRow, lpMatchWrap(0, 0, 0, dp(6)));
+
+        btnWait = new Button(this);
+        btnWait.setText("Espera mi nota (sin metrónomo)");
+        btnWait.setAllCaps(false);
+        btnWait.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        btnWait.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        btnWait.setMinHeight(dp(44));
+        btnWait.setPadding(dp(8), dp(10), dp(8), dp(10));
+        btnWait.setOnClickListener(v -> {
+            if (running && waitMode) stopEngine(false);
+            else startWaitMode();
+        });
+        stickyFooter.addView(btnWait, lpMatchWrap(0, 0, 0, 0));
+
+        rootFrame.addView(stickyFooter, lpMatchWrap(0, 0, 0, 0));
     }
 
     private void applyOrientationLayout(Configuration cfg) {
@@ -741,32 +785,93 @@ public class MainActivity extends AppCompatActivity {
         addWeighted(tabs, tabPrg, 1f, 0, 0, 0, 0);
         selBlock.addView(tabs, lpMatchWrap(0, 0, 0, dp(8)));
 
-        // Row 1: Root + Scale / Chord / Prog
+        // #2 1-tap horizontal Root Note chips (C..B / Do..Si)
+        android.widget.HorizontalScrollView rootScroll = new android.widget.HorizontalScrollView(this);
+        rootScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout rootRow = new LinearLayout(this);
+        rootRow.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < 12; i++) {
+            final int noteIdx = i;
+            Button chip = new Button(this);
+            chip.setAllCaps(false);
+            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            chip.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            chip.setMinWidth(dp(40));
+            chip.setMinimumWidth(dp(40));
+            chip.setMinHeight(dp(38));
+            chip.setMinimumHeight(dp(38));
+            chip.setPadding(dp(10), dp(6), dp(10), dp(6));
+            chip.setOnClickListener(v -> {
+                root = noteIdx;
+                styleRootChips();
+                defSel();
+                defPos();
+                onParamChanged();
+            });
+            rootChips[i] = chip;
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            clp.rightMargin = dp(5);
+            rootRow.addView(chip, clp);
+        }
+        rootScroll.addView(rootRow);
+        selBlock.addView(rootScroll, lpMatchWrap(0, 0, 0, dp(7)));
+
+        // Row 1: Scale / Chord / Prog dropdown (long lists stay as Spinners)
         LinearLayout row1 = new LinearLayout(this);
         row1.setOrientation(LinearLayout.HORIZONTAL);
-        spRoot = makeSpinner();
         spScale = makeSpinner();
         spChord = makeSpinner();
         spProg = makeSpinner();
 
-        View lRoot = wrapLabeled("TÓNICA", spRoot);
         lScale = wrapLabeled("ESCALA", spScale);
         lChord = wrapLabeled("ACORDE", spChord);
         lProg = wrapLabeled("PROGRESIÓN", spProg);
 
-        addWeighted(row1, lRoot, 0.7f, 0, 0, dp(8), 0);
-        addWeighted(row1, lScale, 1.3f, 0, 0, 0, 0);
-        addWeighted(row1, lChord, 1.3f, 0, 0, 0, 0);
-        addWeighted(row1, lProg, 1.3f, 0, 0, 0, 0);
+        addWeighted(row1, lScale, 1f, 0, 0, 0, 0);
+        addWeighted(row1, lChord, 1f, 0, 0, 0, 0);
+        addWeighted(row1, lProg, 1f, 0, 0, 0, 0);
         selBlock.addView(row1, lpMatchWrap(0, 0, 0, dp(6)));
 
-        // Row 2: Scale Exercise (Normal vs Diatonic Mode Climb) + Reps
+        // Row 2: Scale Exercise + #2 1-tap Reps pills (2× 3× 5× 8×)
         LinearLayout rDiat = new LinearLayout(this);
         rDiat.setOrientation(LinearLayout.HORIZONTAL);
+        rDiat.setGravity(Gravity.BOTTOM);
         spEscMode = makeSpinner();
-        spDiatonicReps = makeSpinner();
-        addWeighted(rDiat, wrapLabeled("EJERCICIO", spEscMode), 1.35f, 0, 0, dp(8), 0);
-        addWeighted(rDiat, wrapLabeled("VUELTAS / MODO", spDiatonicReps), 0.85f, 0, 0, 0, 0);
+        addWeighted(rDiat, wrapLabeled("EJERCICIO", spEscMode), 1.15f, 0, 0, dp(8), 0);
+
+        LinearLayout repBox = new LinearLayout(this);
+        repBox.setOrientation(LinearLayout.VERTICAL);
+        TextView repLbl = new TextView(this);
+        repLbl.setText("VUELTAS");
+        repLbl.setTextColor(MarshallTheme.COL_GOLD);
+        repLbl.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+        repLbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        repBox.addView(repLbl, lpMatchWrap(dp(2), 0, 0, dp(3)));
+        LinearLayout repRow = new LinearLayout(this);
+        repRow.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < DIATONIC_REP_OPTIONS.length; i++) {
+            final int repsVal = DIATONIC_REP_OPTIONS[i];
+            Button rb = new Button(this);
+            rb.setText(repsVal + "×");
+            rb.setAllCaps(false);
+            rb.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            rb.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+            rb.setMinWidth(0);
+            rb.setMinimumWidth(0);
+            rb.setMinHeight(dp(42));
+            rb.setMinimumHeight(dp(42));
+            rb.setPadding(dp(4), dp(6), dp(4), dp(6));
+            rb.setOnClickListener(v -> {
+                diatonicReps = repsVal;
+                styleRepChips();
+                persistSession();
+            });
+            repChips[i] = rb;
+            addWeighted(repRow, rb, 1f, 0, 0, i < 3 ? dp(4) : 0, 0);
+        }
+        repBox.addView(repRow, lpMatchWrap(0, 0, 0, 0));
+        addWeighted(rDiat, repBox, 1f, 0, 0, 0, 0);
         rowDiatonic = rDiat;
         selBlock.addView(rowDiatonic, lpMatchWrap(0, 0, 0, dp(6)));
 
@@ -782,9 +887,24 @@ public class MainActivity extends AppCompatActivity {
         rowPrType = rPr;
         selBlock.addView(rowPrType, lpMatchWrap(0, 0, 0, dp(6)));
 
-        // Row 4: Scale Span
-        spSpan = makeSpinner();
-        rowSpan = wrapLabeled("RANGO EN MÁSTIL", spSpan);
+        // Row 4: #2 1-tap Range toggle (6 cuerdas | 3 cuerdas octava)
+        LinearLayout spanRow = new LinearLayout(this);
+        spanRow.setOrientation(LinearLayout.HORIZONTAL);
+        btnSpan6 = makeSmallPillToggle("6 cuerdas (completo)", () -> {
+            octave3Str = false;
+            styleSpanChips();
+            defSel();
+            onParamChanged();
+        });
+        btnSpan3 = makeSmallPillToggle("3 cuerdas (octava)", () -> {
+            octave3Str = true;
+            styleSpanChips();
+            defSel();
+            onParamChanged();
+        });
+        addWeighted(spanRow, btnSpan6, 1f, 0, 0, dp(6), 0);
+        addWeighted(spanRow, btnSpan3, 1f, 0, 0, 0, 0);
+        rowSpan = spanRow;
         selBlock.addView(rowSpan, lpMatchWrap(0, 0, 0, dp(4)));
 
         // Row 5: Arpeggio Style
@@ -796,12 +916,6 @@ public class MainActivity extends AppCompatActivity {
         selBlock.addView(tvHint, lpMatchWrap(dp(2), dp(2), dp(2), 0));
 
         // Listeners
-        setSpinnerListener(spRoot, idx -> {
-            root = idx;
-            defSel();
-            defPos();
-            onParamChanged();
-        });
         setSpinnerListener(spScale, posIdx -> {
             scaleIdx = activeScaleIds[posIdx];
             defSel();
@@ -833,15 +947,6 @@ public class MainActivity extends AppCompatActivity {
             diatonicDegreeIdx = 0;
             diatonicRepCount = 0;
             updateModeUi();
-            onParamChanged();
-        });
-        setSpinnerListener(spDiatonicReps, idx -> {
-            diatonicReps = DIATONIC_REP_OPTIONS[idx];
-            persistSession();
-        });
-        setSpinnerListener(spSpan, idx -> {
-            octave3Str = (idx == 1);
-            defSel();
             onParamChanged();
         });
         setSpinnerListener(spStyle, posIdx -> {
@@ -1112,37 +1217,7 @@ public class MainActivity extends AppCompatActivity {
             persistSession();
         });
 
-        // Accessible Primary Actions (minHeight = 50dp)
-        LinearLayout actRow = new LinearLayout(this);
-        actRow.setOrientation(LinearLayout.HORIZONTAL);
-        btnMetro = makeActionButton("Metrónomo", false, () -> {
-            if (running && !practicing && !waitMode) stopEngine(false);
-            else requestStart(false);
-        });
-        btnPrac = makeActionButton("Practicar", true, () -> {
-            if (running && practicing && !waitMode) stopEngine(false);
-            else handlePracticeTap();
-        });
-        addWeighted(actRow, btnMetro, 1f, 0, 0, dp(8), 0);
-        addWeighted(actRow, btnPrac, 1.15f, 0, 0, 0, 0);
-        panelBlock.addView(actRow, lpMatchWrap(0, 0, 0, dp(8)));
-
-        btnWait = new Button(this);
-        btnWait.setText("Espera mi nota (sin metrónomo)");
-        btnWait.setAllCaps(false);
-        btnWait.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        btnWait.setTypeface(null, Typeface.BOLD);
-        btnWait.setTextColor(MarshallTheme.COL_GOLD_BRIGHT);
-        btnWait.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.COL_CHASSIS_DEEP, MarshallTheme.COL_GOLD, 10, 1));
-        btnWait.setMinHeight(dp(48));
-        btnWait.setPadding(dp(8), dp(12), dp(8), dp(12));
-        btnWait.setOnClickListener(v -> {
-            if (running && waitMode) stopEngine(false);
-            else startWaitMode();
-        });
-        panelBlock.addView(btnWait, lpMatchWrap(0, 0, 0, dp(8)));
-
-        // Sound & Headphones Chips
+        // Sound & Headphones Chips (primary action buttons moved to stickyFooter)
         LinearLayout chipRow = new LinearLayout(this);
         chipRow.setOrientation(LinearLayout.HORIZONTAL);
         chipGuide = makeChipButton("", guideOn, () -> {
@@ -1299,6 +1374,14 @@ public class MainActivity extends AppCompatActivity {
             btnMetro.setBackground(MarshallTheme.roundedBox(this, MarshallTheme.COL_CHASSIS_DEEP, MarshallTheme.COL_GOLD, 10, 1));
             btnMetro.setTextColor(MarshallTheme.COL_CREAM);
         }
+        if (stickyFooter != null) {
+            stickyFooter.setBackground(MarshallTheme.roundedBox(this,
+                    modernTheme ? MarshallTheme.MOD_CARD : MarshallTheme.COL_CHASSIS,
+                    modernTheme ? MarshallTheme.MOD_BORDER : MarshallTheme.COL_GOLD_DARK, 0, 1));
+        }
+        styleRootChips();
+        styleSpanChips();
+        styleRepChips();
         if (fretboardView != null) {
             fretboardView.setModernTheme(modernTheme);
         }
@@ -2343,9 +2426,65 @@ public class MainActivity extends AppCompatActivity {
 
     // ---------- Selector Population & Harmonic Filtering ----------
 
+    private Button makeSmallPillToggle(String text, Runnable onClick) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setAllCaps(false);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        b.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        b.setMinHeight(dp(40));
+        b.setMinimumHeight(dp(40));
+        b.setPadding(dp(6), dp(6), dp(6), dp(6));
+        b.setOnClickListener(v -> onClick.run());
+        return b;
+    }
+
+    private void styleRootChips() {
+        String[] labels = spanishNames ? MusicTheory.ES : MusicTheory.ABC;
+        int onBg = modernTheme ? MarshallTheme.MOD_ACCENT : MarshallTheme.COL_GOLD_BRIGHT;
+        int offBg = modernTheme ? MarshallTheme.MOD_DEEP : MarshallTheme.COL_CHASSIS_DEEP;
+        int offStroke = modernTheme ? MarshallTheme.MOD_BORDER : MarshallTheme.COL_LINE;
+        int offText = modernTheme ? MarshallTheme.MOD_TEXT : MarshallTheme.COL_CREAM;
+        for (int i = 0; i < 12; i++) {
+            Button b = rootChips[i];
+            if (b == null) continue;
+            b.setText(labels[i]);
+            boolean active = (i == root);
+            b.setBackground(MarshallTheme.roundedBox(this, active ? onBg : offBg, active ? onBg : offStroke, 10, 1));
+            b.setTextColor(active ? MarshallTheme.MOD_INK : offText);
+        }
+    }
+
+    private void styleSpanChips() {
+        if (btnSpan6 == null || btnSpan3 == null) return;
+        int onBg = modernTheme ? MarshallTheme.MOD_ACCENT : MarshallTheme.COL_GOLD_BRIGHT;
+        int offBg = modernTheme ? MarshallTheme.MOD_DEEP : MarshallTheme.COL_CHASSIS_DEEP;
+        int offStroke = modernTheme ? MarshallTheme.MOD_BORDER : MarshallTheme.COL_LINE;
+        int offText = modernTheme ? MarshallTheme.MOD_MUTED : MarshallTheme.COL_CREAM;
+
+        btnSpan6.setBackground(MarshallTheme.roundedBox(this, !octave3Str ? onBg : offBg, !octave3Str ? onBg : offStroke, 9, 1));
+        btnSpan6.setTextColor(!octave3Str ? MarshallTheme.MOD_INK : offText);
+        btnSpan3.setBackground(MarshallTheme.roundedBox(this, octave3Str ? onBg : offBg, octave3Str ? onBg : offStroke, 9, 1));
+        btnSpan3.setTextColor(octave3Str ? MarshallTheme.MOD_INK : offText);
+    }
+
+    private void styleRepChips() {
+        int onBg = modernTheme ? MarshallTheme.MOD_ACCENT : MarshallTheme.COL_GOLD_BRIGHT;
+        int offBg = modernTheme ? MarshallTheme.MOD_DEEP : MarshallTheme.COL_CHASSIS_DEEP;
+        int offStroke = modernTheme ? MarshallTheme.MOD_BORDER : MarshallTheme.COL_LINE;
+        int offText = modernTheme ? MarshallTheme.MOD_MUTED : MarshallTheme.COL_CREAM;
+        for (int i = 0; i < DIATONIC_REP_OPTIONS.length; i++) {
+            Button b = repChips[i];
+            if (b == null) continue;
+            boolean active = (DIATONIC_REP_OPTIONS[i] == diatonicReps);
+            b.setBackground(MarshallTheme.roundedBox(this, active ? onBg : offBg, active ? onBg : offStroke, 8, 1));
+            b.setTextColor(active ? MarshallTheme.MOD_INK : offText);
+        }
+    }
+
     private void populateSelectors() {
-        levelPillTv.setText("Nivel: " + userLevel.title);
-        setSpinnerItems(spRoot, spanishNames ? MusicTheory.ES : MusicTheory.ABC, root);
+        levelPillTv.setText(userLevel.title);
+        styleRootChips();
 
         activeScaleIds = MusicTheory.scalesForLevel(userLevel);
         activeChordIds = MusicTheory.chordsForLevel(userLevel);
@@ -2376,11 +2515,9 @@ public class MainActivity extends AppCompatActivity {
         }
         setSpinnerItems(spStyle, styleNames, indexOfInt(activeStyleIds, styleIdx));
 
-        setSpinnerItems(spSpan, new String[]{"6 cuerdas (completo)", "Octava a octava (3 cuerdas)"}, octave3Str ? 1 : 0);
-
+        styleSpanChips();
         setSpinnerItems(spEscMode, new String[]{"Escala normal", "Modos (ida y vuelta)"}, diatonicModeExercise ? 1 : 0);
-        String[] repLabels = {"2 vueltas", "3 vueltas", "5 vueltas", "8 vueltas"};
-        setSpinnerItems(spDiatonicReps, repLabels, indexOfInt(DIATONIC_REP_OPTIONS, diatonicReps));
+        styleRepChips();
 
         int prIdx = 0;
         for (int i = 0; i < PR_VALUES.length; i++) {
