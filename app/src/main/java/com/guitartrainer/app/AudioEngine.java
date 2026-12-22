@@ -211,9 +211,11 @@ public final class AudioEngine {
 
     public void scheduleStrum(int[] voicing, double timeSec, double holdSec, float vol, String timbre) {
         if (voicing == null || voicing.length == 0) return;
-        for (int i = 0; i < voicing.length; i++) {
+        // Limit strum polyphony to at most 4 strings to keep audio mixing silky smooth
+        int count = Math.min(voicing.length, 4);
+        for (int i = 0; i < count; i++) {
             float v = vol * (1f - i * 0.05f);
-            float pan = (i - (voicing.length - 1) / 2f) * 0.15f;
+            float pan = (i - (count - 1) / 2f) * 0.15f;
             scheduleNote(voicing[i], timeSec + i * 0.013, holdSec, v, pan, timbre);
         }
     }
@@ -256,9 +258,16 @@ public final class AudioEngine {
         while (running.get()) {
             Voice vNew;
             while ((vNew = incoming.poll()) != null) {
-                if (active.size() < 48) {
-                    active.add(vNew);
+                if (active.size() >= 18) {
+                    // Drop oldest non-click voice so polyphony never stalls the audio thread
+                    for (int r = 0; r < active.size(); r++) {
+                        if (!active.get(r).isClick) {
+                            active.remove(r);
+                            break;
+                        }
+                    }
                 }
+                active.add(vNew);
             }
 
             for (int i = 0; i < CHUNK_FRAMES; i++) {

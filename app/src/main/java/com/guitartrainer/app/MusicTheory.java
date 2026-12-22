@@ -536,7 +536,13 @@ public final class MusicTheory {
         return new Pattern(s, j, notes, minF, maxF, 0, 5, false);
     }
 
+    private static final Map<String, List<Pattern>> PATS_CACHE = new HashMap<>();
+    private static final Map<String, List<Pattern>> OCT_CACHE = new HashMap<>();
+
     public static List<Pattern> allPats(int[] iv, int root) {
+        String key = Arrays.hashCode(iv) + ":" + mod12(root);
+        List<Pattern> cached = PATS_CACHE.get(key);
+        if (cached != null) return cached;
         List<Pattern> out = new ArrayList<>();
         for (int s = 0; s < iv.length; s++) {
             for (int j = -1; j <= 2; j++) {
@@ -547,6 +553,7 @@ public final class MusicTheory {
             }
         }
         Collections.sort(out, Comparator.comparingInt(a -> a.minF + a.maxF));
+        PATS_CACHE.put(key, out);
         return out;
     }
 
@@ -635,6 +642,9 @@ public final class MusicTheory {
     }
 
     public static List<Pattern> allOctavePats(int[] iv, int root) {
+        String key = Arrays.hashCode(iv) + ":" + mod12(root);
+        List<Pattern> cached = OCT_CACHE.get(key);
+        if (cached != null) return cached;
         List<Pattern> out = new ArrayList<>();
         for (int loStr = 0; loStr <= 3; loStr++) {
             for (int oct = 0; oct <= 2; oct++) {
@@ -648,6 +658,7 @@ public final class MusicTheory {
             int c = Integer.compare(a.minF + a.maxF, b.minF + b.maxF);
             return c != 0 ? c : Integer.compare(a.minStr, b.minStr);
         });
+        OCT_CACHE.put(key, out);
         return out;
     }
 
