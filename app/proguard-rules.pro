@@ -1,1 +1,1 @@
-# ProGuard rules for Guitar Scales and Arpeggios Trainer (Native Java)
+# ProGuard rules for Guitar Scales and Arpeggios Trainer

@@ -1,14 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg_dark">#131314</color>
-    <color name="surface">#1A1816</color>
-    <color name="line">#3B3325</color>
-    <color name="text_primary">#F2EBD9</color>
-    <color name="text_muted">#B5A78C</color>
-    <color name="ember">#D4AF37</color>
-    <color name="gold">#F0D278</color>
-    <color name="ok">#5FD38D</color>
-    <color name="warn">#F2B84B</color>
-    <color name="err">#FF5252</color>
-    <color name="steel">#B8C0C8</color>
+    <color name="bg_dark">#14110F</color>
+    <color name="ember">#FF6A1A</color>
+    <color name="gold">#FFC247</color>
 </resources>

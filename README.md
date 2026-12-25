@@ -1,17 +1,22 @@
-# Guitar Scales and Arpeggios Trainer (100% Java Nativo · Estilo Amplificador Marshall)
+# Guitar Scales and Arpeggios Trainer (Android APK)
 
-Aplicación Android escrita completamente en **Java nativo** (sin WebView ni HTML), configurada para **Android 16 (API 36)** (`compileSdk = 36`, `targetSdk = 36`, `minSdk = 26`).
+Proyecto Android listo para compilar un APK compatible con **Android 16 (API 36)** (y desde Android 8.0 / API 26 en adelante).
 
-## Funcionalidades clave
-- **Pantalla inicial de nivel (`Principiante`, `Intermedio`, `Avanzado`):** personaliza escalas, acordes, estilos, progresiones y tempo inicial para cada etapa.
-- **Presentación limpia sin distractores:** la pantalla principal solo muestra el mástil, el nombre de la escala/modo, las notas a evitar y los controles esenciales con **botones grandes y accesibles**.
-- **Botón `≡ Menú` desplegable:** agrupa `Afinador`, `Ayuda contextual`, `Cambiar nivel`, `Progreso y racha`, `Zoom`, `Etiquetas (dedos/notas)`, `Nombres (C D E / Do Re Mi)` y `Ajustes del amplificador`.
-- **Recorrido de modos diatónicos:** en Escalas (Intermedio/Avanzado), activa `Subir modos (diatónico)` para repetir cada modo **2, 3, 5 u 8 vueltas** y subir automáticamente un grado diatónico.
-- **Banner permanente bajo el diapasón:** indica siempre qué escala, modo o arpegio estás tocando.
-- **Armonía estricta en Progresiones:** el selector de escala muestra **solo las escalas armónicamente compatibles** con la progresión elegida.
-- **Notas a evitar (*avoid notes*):** resaltadas en el mástil con marca `!` roja y explicadas en el banner bajo el diapasón durante la práctica de progresiones.
-- **Ayuda contextual (`≡ Menú → Ayuda`):** explica en qué géneros, sensaciones y acordes usar cada escala, acorde o progresión.
-- **Motor Marshall:** fondo Tolex negro, rejilla basketweave, placa dorada Plexi, audio Karplus-Strong (`AudioTrack`), afinador y detección YIN (`AudioRecord`).
+## Qué incluye
+- **WebView con contexto HTTPS seguro (`WebViewAssetLoader`)**: sirve `app/src/main/assets/index.html` desde `https://appassets.androidplatform.net/assets/index.html` para que funcionen sin errores el **micrófono (`getUserMedia`)**, **Web Audio API** y **`localStorage`** (historial de práctica).
+- **Permiso de micrófono integrado**: solicita automáticamente `RECORD_AUDIO` al pulsar **Practicar** y concede el acceso al WebView.
+- **Edge-to-Edge para Android 15/16**: respeta la barra de estado, barra de navegación y recorte de cámara tanto en vertical como en horizontal.
+- **Pantalla siempre encendida** (`FLAG_KEEP_SCREEN_ON`) y **rotación sin cortes** (`configChanges`), para que el metrónomo no se reinicie al girar el celular.
 
-## Compilar el APK en GitHub Actions
-Sube la carpeta `app` actualizada de `GuitarTrainerJava` a tu repositorio en GitHub. La acción **`Build Native Android APK (Java)`** generará el nuevo **`GuitarTrainerJava-APK`**.
+## Opción 1: Compilar sin instalar nada (GitHub Actions)
+1. Crea un repositorio nuevo en GitHub (puede ser privado).
+2. Sube todo el contenido de la carpeta `GuitarTrainerAPK`.
+3. Ve a la pestaña **Actions** en GitHub → entra a la ejecución de **Build Android APK**.
+4. Cuando termine (~2 minutos), descarga el archivo **`GuitarTrainer-APK`** (contiene `app-debug.apk`).
+5. Pasa `app-debug.apk` a tu celular Android y ábrelo para instalarlo (activa *Instalar aplicaciones desconocidas* si Android lo solicita).
+
+## Opción 2: Compilar localmente en Android Studio
+1. Abre la carpeta `GuitarTrainerAPK` en **Android Studio**.
+2. Espera a que Gradle sincronice y descargue el SDK de Android 16 (API 36).
+3. En el menú superior selecciona **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
+4. El APK se generará en `app/build/outputs/apk/debug/app-debug.apk`.
