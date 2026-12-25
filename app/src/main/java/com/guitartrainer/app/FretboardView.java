@@ -61,6 +61,7 @@ public final class FretboardView extends View {
     private final Paint woodTexPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private android.graphics.BitmapShader rosewoodShader;
+    private android.graphics.drawable.Drawable rosewoodXml;
     private boolean rosewoodChecked = false;
     private final Paint dashPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint avoidDashPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -288,7 +289,7 @@ public final class FretboardView extends View {
         int colFret = modernTheme ? Color.parseColor("#3B4354") : COL_FRET;
         int colNut = modernTheme ? Color.parseColor("#E8ECF2") : COL_NUT;
 
-        // Fretboard wood + binding lines (uses Nano Banana rosewood texture in Marshall mode when present)
+        // Fretboard wood + binding lines (uses Nano Banana rosewood texture, or bg_rosewood.xml fallback in Marshall mode)
         neckRect.set(X_GUTTER, 14f, X_RIGHT, 193f);
         if (!modernTheme && !rosewoodChecked) {
             rosewoodChecked = true;
@@ -297,10 +298,15 @@ public final class FretboardView extends View {
                 rosewoodShader = new android.graphics.BitmapShader(
                         rw, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP);
                 woodTexPaint.setShader(rosewoodShader);
+            } else {
+                rosewoodXml = androidx.core.content.ContextCompat.getDrawable(getContext(), R.drawable.bg_rosewood);
             }
         }
         if (!modernTheme && rosewoodShader != null) {
             canvas.drawRoundRect(neckRect, 4f, 4f, woodTexPaint);
+        } else if (!modernTheme && rosewoodXml != null) {
+            rosewoodXml.setBounds((int) neckRect.left, (int) neckRect.top, (int) neckRect.right, (int) neckRect.bottom);
+            rosewoodXml.draw(canvas);
         } else {
             fillPaint.setColor(colWood);
             fillPaint.setAlpha(255);

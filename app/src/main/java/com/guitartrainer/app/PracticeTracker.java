@@ -61,7 +61,8 @@ public final class PracticeTracker {
         public boolean guideOn = true;
         public boolean headphones = false;
         public boolean spanishNames = false;
-        public boolean showFingers = true;
+        public boolean showFingers = false;
+        public boolean kidsMode = false;
         public String timbre = "ac";
         public int goalMinutes = 10;
         public String theme = "modern"; // "modern" (default) or "marshall"
@@ -166,6 +167,7 @@ public final class PracticeTracker {
         s.headphones = statePrefs.getBoolean("headphones", s.headphones);
         s.spanishNames = statePrefs.getBoolean("spanishNames", s.spanishNames);
         s.showFingers = statePrefs.getBoolean("showFingers", s.showFingers);
+        s.kidsMode = statePrefs.getBoolean("kidsMode", false);
         s.timbre = statePrefs.getString("timbre", s.timbre);
         s.goalMinutes = statePrefs.getInt("goalMinutes", s.goalMinutes);
         s.theme = statePrefs.getString("theme", s.theme);
@@ -198,6 +200,7 @@ public final class PracticeTracker {
                 .putBoolean("headphones", s.headphones)
                 .putBoolean("spanishNames", s.spanishNames)
                 .putBoolean("showFingers", s.showFingers)
+                .putBoolean("kidsMode", s.kidsMode)
                 .putString("timbre", s.timbre)
                 .putInt("goalMinutes", s.goalMinutes)
                 .putString("theme", s.theme)

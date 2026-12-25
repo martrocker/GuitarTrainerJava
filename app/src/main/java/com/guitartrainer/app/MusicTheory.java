@@ -444,14 +444,38 @@ public final class MusicTheory {
     }
 
     public static String getAvoidReason(int avoidSemi, int chordRoot, boolean spanish) {
+        return getAvoidReason(avoidSemi, chordRoot, spanish, null);
+    }
+
+    public static String getAvoidReason(int avoidSemi, int chordRoot, boolean spanish, int[] modeIv) {
         if (avoidSemi < 0) return null;
         String n = noteName(chordRoot + avoidSemi, spanish);
+        // Phrygian (has b2 and b6): flag both b2 and b6 (e.g. F and C over Em7 in C major)
+        if (avoidSemi == 1 && modeIv != null && contains(modeIv, 3) && contains(modeIv, 8) && contains(modeIv, 7)) {
+            String n6 = noteName(chordRoot + 8, spanish);
+            return "Evitar reposar en " + n + " (b2) y " + n6 + " (b6 sobre la 5ª)";
+        }
         switch (avoidSemi) {
             case 5: return "Evitar reposar en " + n + " (4ª justa: choca con la 3ª mayor)";
             case 1: return "Evitar reposar en " + n + " (b2: tensión muy áspera)";
             case 8: return "Evitar reposar en " + n + " (b6: choca con la 5ª justa)";
             default: return "Evitar reposar en " + n;
         }
+    }
+
+    public static String formatScaleFormula(int[] iv, int root, boolean spanish) {
+        String[] deg = {"1", "b2", "2", "b3", "3", "4", "b5", "5", "b6", "6", "b7", "7"};
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < iv.length; i++) {
+            if (i > 0) sb.append(" ");
+            sb.append(deg[mod12(iv[i])]);
+        }
+        sb.append(" · ");
+        for (int i = 0; i < iv.length; i++) {
+            if (i > 0) sb.append(" ");
+            sb.append(noteName(root + iv[i], spanish));
+        }
+        return sb.toString();
     }
 
     public static String pickArrow(String p) {
@@ -540,7 +564,7 @@ public final class MusicTheory {
     private static final Map<String, List<Pattern>> OCT_CACHE = new HashMap<>();
 
     public static List<Pattern> allPats(int[] iv, int root) {
-        String key = Arrays.hashCode(iv) + ":" + mod12(root);
+        String key = Arrays.toString(iv) + ":" + mod12(root);
         List<Pattern> cached = PATS_CACHE.get(key);
         if (cached != null) return cached;
         List<Pattern> out = new ArrayList<>();
@@ -642,7 +666,7 @@ public final class MusicTheory {
     }
 
     public static List<Pattern> allOctavePats(int[] iv, int root) {
-        String key = Arrays.hashCode(iv) + ":" + mod12(root);
+        String key = Arrays.toString(iv) + ":" + mod12(root);
         List<Pattern> cached = OCT_CACHE.get(key);
         if (cached != null) return cached;
         List<Pattern> out = new ArrayList<>();
@@ -911,7 +935,7 @@ public final class MusicTheory {
 
             int[] chordModeIv = modalIntervals(iv0, root, cr, cs.quality);
             int avoidSemi = getAvoidSemitone(chordModeIv, cs.quality);
-            String avoidReason = getAvoidReason(avoidSemi, cr, spanish);
+            String avoidReason = getAvoidReason(avoidSemi, cr, spanish, chordModeIv);
 
             Bundle b;
             if ("arp".equals(pracType)) {

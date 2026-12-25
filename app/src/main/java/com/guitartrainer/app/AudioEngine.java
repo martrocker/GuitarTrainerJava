@@ -179,7 +179,7 @@ public final class AudioEngine {
         if (!running.get()) return;
         long sf = Math.max(writtenFrames, Math.round(timeSec * SAMPLE_RATE));
         float[] buf = accent ? clickAccentBuf : clickNormalBuf;
-        float vol = accent ? 0.85f : 0.55f;
+        float vol = accent ? 0.80f : 0.54f;
         incoming.add(new Voice(buf, sf, buf.length, vol, vol, currentSession.get(), true));
     }
 
@@ -446,20 +446,43 @@ public final class AudioEngine {
         return out;
     }
 
+    /**
+     * Warm, crisp, non-fatiguing studio woodblock + subtle clave transient.
+     * Avoids harsh aliased square waves while remaining unmistakably identifiable
+     * over acoustic or electric guitar practice.
+     */
     private static float[] buildClick(boolean accent) {
-        int n = (int) (SAMPLE_RATE * 0.065);
+        int n = (int) (SAMPLE_RATE * 0.055);
         float[] out = new float[n];
-        double freq = accent ? 2300.0 : 1800.0;
+        double fBody = accent ? 1480.0 : 980.0;
+        double fHarm = accent ? 2960.0 : 1960.0;
+        double fWood = fBody * 2.76; // hollow woodblock resonant overtone
+        double decayBody = accent ? 0.011 : 0.013;
+        double decayTap = 0.0022;
+        int fadeIn = Math.max(1, (int) (SAMPLE_RATE * 0.0012)); // 1.2ms cosine ramp (zero pop)
+        int fadeOut = Math.max(1, (int) (SAMPLE_RATE * 0.006));
+        Random rng = new Random(accent ? 1901 : 1902);
+        double lpNoise = 0.0;
+
         for (int i = 0; i < n; i++) {
             double t = i / (double) SAMPLE_RATE;
-            double phase = (t * freq) % 1.0;
-            double osc = accent
-                    ? (phase < 0.5 ? 1.0 : -1.0)
-                    : (4.0 * Math.abs(phase - 0.5) - 1.0);
-            double env = i < (SAMPLE_RATE * 0.002)
-                    ? (i / (SAMPLE_RATE * 0.002))
-                    : Math.exp(-(t - 0.002) / 0.014);
-            out[i] = (float) (osc * env * 0.8);
+            // Warm wooden body (pure sines — zero harsh aliasing)
+            double body = Math.sin(2.0 * Math.PI * fBody * t) * Math.exp(-t / decayBody);
+            double harm = 0.24 * Math.sin(2.0 * Math.PI * fHarm * t) * Math.exp(-t / (decayBody * 0.65));
+            double wood = 0.12 * Math.sin(2.0 * Math.PI * fWood * t) * Math.exp(-t / (decayBody * 0.35));
+
+            // Short clave-like filtered transient for instant rhythmic precision
+            double raw = rng.nextDouble() * 2.0 - 1.0;
+            lpNoise = 0.55 * lpNoise + 0.45 * raw;
+            double tap = 0.32 * lpNoise * Math.exp(-t / decayTap);
+
+            double env = 1.0;
+            if (i < fadeIn) {
+                env = 0.5 * (1.0 - Math.cos(Math.PI * i / fadeIn));
+            } else if (i > n - fadeOut) {
+                env = (n - i) / (double) fadeOut;
+            }
+            out[i] = (float) Math.max(-0.95, Math.min(0.95, (body + harm + wood + tap) * env * 0.78));
         }
         return out;
     }
